@@ -5354,17 +5354,44 @@
             ctx.putImageData(imageData, 0, 0);
             // Canvas backing stores may premultiply transparent colors. Keep the
             // original bytes for steg extraction and lossless PNG serialization.
-            canvas._steggRawPixels = {width: parsed.width, height: parsed.height,
-                                     data: new Uint8Array(parsed.pixels)};
+            rememberStegPixels(canvas, parsed.pixels);
             return canvas;
         }
 
 
+        async function imageBytesToStegCanvas(bytes) {
+            const rawCanvas = await pngBytesToCanvas(bytes);
+            if (rawCanvas) return rawCanvas;
+            // Unsupported PNG variants and other image formats use the native
+            // decoder. Supported PNG layers retain exact hidden channel bits.
+            const image = await createImageBitmap(new Blob([bytes]), {colorSpaceConversion: 'none'});
+            try {
+                const canvas = document.createElement('canvas');
+                canvas.width = image.width;
+                canvas.height = image.height;
+                canvas.getContext('2d', {willReadFrequently: true}).drawImage(image, 0, 0);
+                return canvas;
+            } finally {
+                image.close?.();
+            }
+        }
+
+        function rememberStegPixels(canvas, pixels) {
+            const rendered = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+            canvas._steggRawPixels = {width: canvas.width, height: canvas.height,
+                data: new Uint8Array(pixels), rendered: new Uint8Array(rendered)};
+        }
+
         function getStegPixels(canvas) {
+            const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
             const raw = canvas._steggRawPixels;
             if (raw && raw.width === canvas.width && raw.height === canvas.height &&
-                raw.data.length === canvas.width * canvas.height * 4) return raw.data;
-            return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+                raw.data.length === pixels.length && raw.rendered?.length === pixels.length &&
+                raw.rendered.every((value, index) => value === pixels[index])) return raw.data;
+            // Another encoder, drawing operation, or same-size canvas reset may
+            // have replaced these pixels. Never export an obsolete hidden payload.
+            delete canvas._steggRawPixels;
+            return pixels;
         }
 
         async function stegCanvasToPngBlob(canvas) {
@@ -5666,9 +5693,9 @@
                 }
             }
 
-            canvas._steggRawPixels = {width: canvas.width, height: canvas.height,
-                                     data: new Uint8Array(pixels)};
+            const rawPixels = new Uint8Array(pixels);
             ctx.putImageData(imageData, 0, 0);
+            rememberStegPixels(canvas, rawPixels);
 
             return canvas;
         }
@@ -5679,12 +5706,13 @@
         function findStegHeader(canvas, channelName = null, bitsPerChannel = null) {
             if (channelName !== null && !CHANNEL_PRESETS[channelName]) throw new Error('Unknown channel preset');
             if (bitsPerChannel !== null) validateLsbConfig([0], bitsPerChannel);
+            const pixels = getStegPixels(canvas);
             const combos = channelName ? [CHANNEL_PRESETS[channelName]] : Object.values(CHANNEL_PRESETS);
             for (const channels of combos) {
                 for (const bits of (bitsPerChannel === null ? [1,2,3,4,5,6,7,8] : [bitsPerChannel])) {
                     for (let offset = 0; offset <= 8 - bits; offset++) {
                         for (const strategy of ['interleaved', 'sequential']) {
-                            const header = parseHeader(extractRawBits(canvas, channels, bits, HEADER_SIZE, offset, strategy));
+                            const header = parseHeader(extractRawBits(canvas, channels, bits, HEADER_SIZE, offset, strategy, pixels));
                             if (header && header.bitsPerChannel === bits && header.bitOffset === offset &&
                                 header.strategy === strategy && header.channels.join() === channels.join() &&
                                 (HEADER_SIZE + header.payloadLength) * 8 <= canvas.width * canvas.height * channels.length * bits) {
@@ -5698,12 +5726,13 @@
             return null;
         }
 
-        function extractRawBits(canvas, channels, bitsPerChannel, maxBytes = 4096, bitOffset = 0, strategy = 'interleaved') {
+        function extractRawBits(canvas, channels, bitsPerChannel, maxBytes = 4096, bitOffset = 0, strategy = 'interleaved', sourcePixels = null) {
             validateLsbConfig(channels, bitsPerChannel, bitOffset);
             if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new Error('Invalid extraction length');
             if (!['interleaved', 'sequential'].includes(strategy)) throw new Error('Unsupported extraction strategy');
-            const pixels = getStegPixels(canvas);
+            const pixels = sourcePixels ?? getStegPixels(canvas);
             const totalPixels = canvas.width * canvas.height;
+            if (pixels.length !== totalPixels * 4) throw new Error('Incomplete RGBA pixel buffer');
             const unitsNeeded = Math.min(Math.ceil(maxBytes * 8 / bitsPerChannel), totalPixels * channels.length);
             const bitMask = (1 << bitsPerChannel) - 1;
             // Preserve constant prefixes, including when channels.length === 1.
@@ -6375,13 +6404,7 @@
                         layerInfo.preview = `Found nested image: ${filename}`;
 
                         try {
-                            const blob = new Blob([fileData], { type: 'image/png' });
-                            // Use colorSpaceConversion: 'none' to preserve exact pixel values
-                            const img = await createImageBitmap(blob, { colorSpaceConversion: 'none' });
-                            const nestedCanvas = document.createElement('canvas');
-                            nestedCanvas.width = img.width;
-                            nestedCanvas.height = img.height;
-                            nestedCanvas.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0);
+                            const nestedCanvas = await imageBytesToStegCanvas(fileData);
 
                             // Recursively decode the nested image
                             layerInfo.nestedResults = await matryoshkaDecode(nestedCanvas, maxDepth, currentDepth + 1);
@@ -6407,17 +6430,9 @@
                         layerInfo.hasNested = true;
 
                         try {
-                            const blob = new Blob([data], { type: 'image/png' });
-                            // Use colorSpaceConversion: 'none' to preserve exact pixel values for LSB steganography
-                            const img = await createImageBitmap(blob, { colorSpaceConversion: 'none' });
-                            const nestedCanvas = document.createElement('canvas');
-                            nestedCanvas.width = img.width;
-                            nestedCanvas.height = img.height;
-                            // Use willReadFrequently hint for better performance
-                            nestedCanvas.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0);
-
-                            layerInfo.imageSize = { width: img.width, height: img.height };
-                            layerInfo.preview = `Extracted PNG ${img.width}x${img.height} (${formatSize(data.length)})`;
+                            const nestedCanvas = await imageBytesToStegCanvas(data);
+                            layerInfo.imageSize = {width: nestedCanvas.width, height: nestedCanvas.height};
+                            layerInfo.preview = `Extracted image ${nestedCanvas.width}x${nestedCanvas.height} (${formatSize(data.length)})`;
 
                             // Recursively decode the nested image
                             layerInfo.nestedResults = await matryoshkaDecode(nestedCanvas, maxDepth, currentDepth + 1);
@@ -11360,43 +11375,34 @@
             let currentData = payload;
             const layerInfo = [];
 
-            const channels = CHANNEL_PRESETS[channelName] || [0, 1, 2];
+            if (!Array.isArray(carriers) || carriers.length < 1 || carriers.length > 11) {
+                throw new Error('Between 1 and 11 carrier images are required');
+            }
+            if (!['lsb', 'dct'].includes(embedMode)) throw new Error('Unknown nested embedding mode');
+            const channels = CHANNEL_PRESETS[channelName];
+            validateLsbConfig(channels, bitsPerChannel);
+
 
             for (let i = 0; i < carriers.length; i++) {
                 const carrier = carriers[i];
                 const layerNum = i + 1;
 
-                // Calculate capacity based on embed mode
-                let capacity;
-                if (embedMode === 'dct') {
-                    // DCT: 1 bit per 8x8 block
-                    const blocksX = Math.floor(carrier.width / 8);
-                    const blocksY = Math.floor(carrier.height / 8);
-                    capacity = Math.floor((blocksX * blocksY) / 8) - 12; // 12 bytes header
-                } else {
-                    // LSB: bits per pixel per channel
-                    capacity = Math.floor((carrier.width * carrier.height * channels.length * bitsPerChannel) / 8) - 64;
+                const width = carrier.canvas.width, height = carrier.canvas.height;
+                const capacity = embedMode === 'dct'
+                    ? Math.max(0, Math.floor(Math.floor(width / 8) * Math.floor(height / 8) / 8) - 12)
+                    : Math.max(0, Math.floor(width * height * channels.length * bitsPerChannel / 8) - HEADER_SIZE);
+                try {
+                    // Only the actual encoder knows the prepared payload size.
+                    if (embedMode === 'dct') {
+                        await dctEncode(carrier.canvas, currentData, 'high');
+                    } else {
+                        await encode(carrier.canvas, currentData, channelName, bitsPerChannel);
+                    }
+                } catch (error) {
+                    throw new Error(`Layer ${layerNum} (${carrier.name}): ${error.message}`);
                 }
-
-                layerInfo.push({
-                    layer: layerNum,
-                    carrier: carrier.name,
-                    capacity: capacity,
-                    payloadSize: currentData.length,
-                    fits: currentData.length <= capacity,
-                    mode: embedMode
-                });
-
-                if (currentData.length > capacity) {
-                    throw new Error(`Layer ${layerNum} (${carrier.name}): payload ${currentData.length} bytes exceeds capacity ${capacity} bytes (${embedMode.toUpperCase()} mode)`);
-                }
-
-                // Use the appropriate encode function
-                if (embedMode === 'dct') {
-                    await dctEncode(carrier.canvas, currentData, 'high');
-                } else {
-                    await encode(carrier.canvas, currentData, channelName, bitsPerChannel);
-                }
+                layerInfo.push({layer: layerNum, carrier: carrier.name, capacity,
+                    payloadSize: currentData.length, fits: true, mode: embedMode});
 
                 // If there are more carriers, convert to PNG bytes for next layer
                 if (i < carriers.length - 1) {

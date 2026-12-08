@@ -6,7 +6,7 @@ const zlib = require('node:zlib');
 const html = fs.readFileSync('index.html', 'utf8');
 
 const {loadFunctions, canvas} = require('./load_browser.cjs');
-const names = ['getStegPixels', 'stegCanvasToPngBlob', 'validateLsbConfig', 'bytesToBits', 'bitsToBytes', 'crc32', 'compress', 'decompress',
+const names = ['rememberStegPixels', 'getStegPixels', 'stegCanvasToPngBlob', 'validateLsbConfig', 'bytesToBits', 'bitsToBytes', 'crc32', 'compress', 'decompress',
     'createHeader', 'parseHeader', 'encode', 'extractRawBits', 'findStegHeader', 'decode',
     'godmodeEncrypt', 'paranoidEncrypt', 'paranoidDecrypt'];
 
