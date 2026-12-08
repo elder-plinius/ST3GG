@@ -287,7 +287,7 @@ if mode == "🔐 Encode":
                 with st.spinner("Encoding..."):
                     # Encrypt if needed
                     data_to_encode = payload_data
-                    if use_encryption and encryption_password:
+                    if use_encryption:
                         data_to_encode = encrypt(payload_data, encryption_password, encryption_method)
                         st.info("🔐 Data encrypted")
 

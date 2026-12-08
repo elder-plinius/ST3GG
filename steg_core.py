@@ -1175,7 +1175,9 @@ def extract_raw_lsb(
     channels: List[Channel],
     bits_per_channel: int = 1,
     max_bytes: int = 10000,
-    strategy: EncodingStrategy = EncodingStrategy.SEQUENTIAL
+    strategy: EncodingStrategy = EncodingStrategy.SEQUENTIAL,
+    bit_offset: int = 0,
+    seed: Optional[int] = None
 ) -> bytes:
     """
     Extract raw LSB data without expecting any header format.
@@ -1201,6 +1203,8 @@ def extract_raw_lsb(
         channels=channels,
         bits_per_channel=bits_per_channel,
         strategy=strategy,
+        bit_offset=bit_offset,
+        seed=seed,
     )
 
     bits_needed = max_bytes * 8
@@ -1215,7 +1219,7 @@ def extract_raw_lsb(
     units = _extract_bit_units(flat_pixels, units_needed, config, total_pixels)
     data = _bits_array_to_bytes(units, bits_per_channel, units_needed * bits_per_channel)
 
-    return data[:max_bytes]
+    return data[:min(max_bytes, units_needed * bits_per_channel // 8)]
 
 
 def brute_force_extract(
@@ -1327,7 +1331,7 @@ def smart_extract(
     detection = detect_encoding(image)
     if detection:
         try:
-            data = decode(image, verify_checksum=True)
+            data = decode(image, verify_checksum=True, max_output_bytes=max_bytes)
             return {
                 "method": "steg_v3_header",
                 "config": detection["config"],
