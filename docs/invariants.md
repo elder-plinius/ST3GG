@@ -98,3 +98,21 @@ string values, filename generation counts are bounded to 1–1000, and reported
 PNG text chunk types match the bytes written.
 
 Regression command: `.venv/bin/python -m pytest tests/test_cli_invariants.py`.
+
+## Browser LSB engine
+
+The browser's actual functions are executed under Node, including all 120
+channel/bit combinations and Python-to-JavaScript v3 interoperability. Odd-width
+units are right-padded, compression flags describe actual bytes, unsigned header
+fields stay unsigned, and malformed/unsupported headers are rejected. Decode
+requires capacity, complete bytes, bounded successful decompression, exact length,
+and matching CRC. Sequential v3 traversal and bit offsets are honored. Raw scans
+preserve constant prefixes rather than discarding plausible data after sampling
+100 pixels. Empty encryption keys and truncated AES-GCM framing are rejected.
+
+The browser supports v3 sequential/interleaved files. Python v4 distributed files
+are rejected explicitly; this does not introduce a second implementation of
+NumPy's randomized traversal. Node tests exercise algorithms with a canvas test
+double; they do not validate a browser's pixel premultiplication/rendering.
+
+Regression command: `node --test tests/js/browser_core.test.cjs`.

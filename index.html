@@ -5369,19 +5369,48 @@
             return new Uint8Array(await new Response(compressed).arrayBuffer());
         }
 
-        async function decompress(data) {
+        async function decompress(data, maxBytes = 64 * 1024 * 1024) {
+            if (!Number.isSafeInteger(maxBytes) || maxBytes < 0 || maxBytes > 64 * 1024 * 1024) {
+                throw new Error('Invalid decompression limit');
+            }
+            const reader = new Blob([data]).stream()
+                .pipeThrough(new DecompressionStream('deflate')).getReader();
+            const chunks = [];
+            let size = 0;
             try {
-                const stream = new Blob([data]).stream();
-                const decompressed = stream.pipeThrough(new DecompressionStream('deflate'));
-                const result = new Uint8Array(await new Response(decompressed).arrayBuffer());
-                return result;
-            } catch (e) {
-                return data; // Return original if decompression fails
+                while (true) {
+                    const {done, value} = await reader.read();
+                    if (done) break;
+                    size += value.length;
+                    if (size > maxBytes) throw new Error('Decompressed data exceeds output limit');
+                    chunks.push(value);
+                }
+            } catch (error) {
+                await reader.cancel().catch(() => {});
+                throw error;
+            } finally {
+                reader.releaseLock();
+            }
+            const result = new Uint8Array(size);
+            let offset = 0;
+            for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length; }
+            return result;
+        }
+
+        function validateLsbConfig(channels, bits, offset = 0) {
+            if (!Array.isArray(channels) || channels.length < 1 || channels.length > 4 ||
+                channels.some((ch, i) => !Number.isInteger(ch) || ch < 0 || ch > 3 || (i > 0 && ch <= channels[i-1]))) {
+                throw new Error('Channels must be a unique ordered subset of RGBA');
+            }
+            if (!Number.isInteger(bits) || bits < 1 || bits > 8 ||
+                !Number.isInteger(offset) || offset < 0 || bits + offset > 8) {
+                throw new Error('Invalid LSB bit range');
             }
         }
 
         // ============== BIT MANIPULATION ==============
         function bytesToBits(data, bitsPerUnit = 1) {
+            validateLsbConfig([0], bitsPerUnit);
             const bits = [];
             for (let i = 0; i < data.length; i++) {
                 for (let j = 7; j >= 0; j--) {
@@ -5395,8 +5424,8 @@
             const result = [];
             for (let i = 0; i < bits.length; i += bitsPerUnit) {
                 let value = 0;
-                for (let j = 0; j < bitsPerUnit && i + j < bits.length; j++) {
-                    value = (value << 1) | bits[i + j];
+                for (let j = 0; j < bitsPerUnit; j++) {
+                    value = (value << 1) | (bits[i + j] || 0);
                 }
                 result.push(value);
             }
@@ -5404,6 +5433,7 @@
         }
 
         function bitsToBytes(bits, bitsPerUnit = 1) {
+            validateLsbConfig([0], bitsPerUnit);
             // Expand to individual bits if needed
             let bitArray = [];
             if (bitsPerUnit === 1) {
@@ -5434,6 +5464,11 @@
 
         // ============== HEADER ==============
         function createHeader(payloadLength, originalLength, crc, channels, bits, compressed = true) {
+            validateLsbConfig(channels, bits);
+            for (const value of [payloadLength, originalLength, crc]) {
+                if (!Number.isInteger(value) || value < 0 || value > 0xFFFFFFFF) throw new Error('Invalid uint32 header field');
+            }
+            if (!compressed && payloadLength !== originalLength) throw new Error('Uncompressed lengths must match');
             const header = new Uint8Array(HEADER_SIZE);
 
             // Magic bytes
@@ -5499,20 +5534,28 @@
             const bitOffset = data[7];
             const flags = data[8];
 
+            // The browser implements v3 sequential/interleaved layouts only.
+            // Other versions/strategies must not be treated as interleaved.
+            if (version !== FORMAT_VERSION || channelMask < 1 || channelMask > 15 ||
+                (flags & ~3) || [13, 14, 15, 28, 29, 30, 31].some(i => data[i] !== 0)) return null;
             const channels = [];
             for (let i = 0; i < 4; i++) {
                 if (channelMask & (1 << i)) channels.push(i);
             }
 
-            const payloadLength = (data[16] << 24) | (data[17] << 16) | (data[18] << 8) | data[19];
-            const originalLength = (data[20] << 24) | (data[21] << 16) | (data[22] << 8) | data[23];
-            const crc = (data[24] << 24) | (data[25] << 16) | (data[26] << 8) | data[27];
+            try { validateLsbConfig(channels, bitsPerChannel, bitOffset); } catch { return null; }
+            const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+            const payloadLength = view.getUint32(16);
+            const originalLength = view.getUint32(20);
+            const crc = view.getUint32(24);
+            if (!(flags & 1) && payloadLength !== originalLength) return null;
 
             return {
                 version,
                 channels,
                 bitsPerChannel,
                 bitOffset,
+                strategy: (flags & 2) ? 'interleaved' : 'sequential',
                 compressed: !!(flags & 1),
                 payloadLength,
                 originalLength,
@@ -5526,20 +5569,22 @@
             const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
             const pixels = imageData.data;
 
-            const channels = CHANNEL_PRESETS[channelName] || [0, 1, 2];
+            const channels = CHANNEL_PRESETS[channelName];
+            validateLsbConfig(channels, bitsPerChannel);
             const originalLength = data.length;
             const crcValue = crc32(data);
 
             // Compress data
-            let payload;
+            let payload, compressed = true;
             try {
                 payload = await compress(data);
             } catch (e) {
                 payload = data;
+                compressed = false;
             }
 
             // Create header
-            const header = createHeader(payload.length, originalLength, crcValue, channels, bitsPerChannel, true);
+            const header = createHeader(payload.length, originalLength, crcValue, channels, bitsPerChannel, compressed);
 
             // Combine header and payload
             const fullData = new Uint8Array(header.length + payload.length);
@@ -5579,155 +5624,76 @@
         // ============== DECODE ==============
 
         // Exhaustive header search - tries all channel/bit combinations
-        function findStegHeader(canvas) {
-            const allChannelCombos = [
-                [0, 1, 2], [0, 1, 2, 3], [0], [1], [2], [3],
-                [0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3],
-                [0, 1, 3], [0, 2, 3], [1, 2, 3]
-            ];
-
-            for (const channels of allChannelCombos) {
-                for (let bits = 1; bits <= 8; bits++) {
-                    try {
-                        const headerBytes = extractRawBits(canvas, channels, bits, HEADER_SIZE);
-                        const header = parseHeader(headerBytes);
-                        if (header) {
-                            return {
-                                header,
-                                detectedChannels: channels,
-                                detectedBits: bits,
-                                channelStr: channels.map(c => ['R','G','B','A'][c]).join('')
-                            };
+        function findStegHeader(canvas, channelName = null, bitsPerChannel = null) {
+            if (channelName !== null && !CHANNEL_PRESETS[channelName]) throw new Error('Unknown channel preset');
+            if (bitsPerChannel !== null) validateLsbConfig([0], bitsPerChannel);
+            const combos = channelName ? [CHANNEL_PRESETS[channelName]] : Object.values(CHANNEL_PRESETS);
+            for (const channels of combos) {
+                for (const bits of (bitsPerChannel === null ? [1,2,3,4,5,6,7,8] : [bitsPerChannel])) {
+                    for (let offset = 0; offset <= 8 - bits; offset++) {
+                        for (const strategy of ['interleaved', 'sequential']) {
+                            const header = parseHeader(extractRawBits(canvas, channels, bits, HEADER_SIZE, offset, strategy));
+                            if (header && header.bitsPerChannel === bits && header.bitOffset === offset &&
+                                header.strategy === strategy && header.channels.join() === channels.join() &&
+                                (HEADER_SIZE + header.payloadLength) * 8 <= canvas.width * canvas.height * channels.length * bits) {
+                                return {header, detectedChannels: channels, detectedBits: bits,
+                                    channelStr: channels.map(c => ['R','G','B','A'][c]).join('')};
+                            }
                         }
-                    } catch (e) {}
+                    }
                 }
             }
             return null;
         }
 
-        function extractRawBits(canvas, channels, bitsPerChannel, maxBytes = 4096) {
+        function extractRawBits(canvas, channels, bitsPerChannel, maxBytes = 4096, bitOffset = 0, strategy = 'interleaved') {
+            validateLsbConfig(channels, bitsPerChannel, bitOffset);
+            if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new Error('Invalid extraction length');
+            if (!['interleaved', 'sequential'].includes(strategy)) throw new Error('Unsupported extraction strategy');
             const ctx = canvas.getContext('2d');
-            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const pixels = imageData.data;
-
+            const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
             const totalPixels = canvas.width * canvas.height;
-            const bitsNeeded = maxBytes * 8;
-            const unitsNeeded = Math.ceil(bitsNeeded / bitsPerChannel);
+            const unitsNeeded = Math.min(Math.ceil(maxBytes * 8 / bitsPerChannel), totalPixels * channels.length);
             const bitMask = (1 << bitsPerChannel) - 1;
-
-            // Only skip constant channels when extracting from a SINGLE channel.
-            // For multi-channel extraction, we MUST keep all channels to preserve
-            // bit alignment (removing a channel shifts all subsequent bits).
-            let activeChannels = channels;
-            if (channels.length === 1) {
-                const ch = channels[0];
-                const first = pixels[ch] & bitMask;
-                let isConstant = true;
-                for (let i = 1; i < Math.min(100, totalPixels); i++) {
-                    if ((pixels[i * 4 + ch] & bitMask) !== first) {
-                        isConstant = false;
-                        break;
+            // Preserve constant prefixes, including when channels.length === 1.
+            const result = [];
+            if (strategy === 'sequential') {
+                for (const ch of channels) {
+                    for (let pixel = 0; pixel < totalPixels && result.length < unitsNeeded; pixel++) {
+                        result.push((pixels[pixel * 4 + ch] >>> bitOffset) & bitMask);
                     }
                 }
-                if (isConstant) {
-                    return new Uint8Array(0);
+            } else {
+                for (let pixel = 0; pixel < totalPixels && result.length < unitsNeeded; pixel++) {
+                    for (const ch of channels) {
+                        if (result.length >= unitsNeeded) break;
+                        result.push((pixels[pixel * 4 + ch] >>> bitOffset) & bitMask);
+                    }
                 }
             }
-
-            const result = [];
-            for (let pixIdx = 0; pixIdx < totalPixels && result.length < unitsNeeded; pixIdx++) {
-                const baseIdx = pixIdx * 4;
-                for (const ch of activeChannels) {
-                    if (result.length >= unitsNeeded) break;
-                    result.push(pixels[baseIdx + ch] & bitMask);
-                }
-            }
-
-            return bitsToBytes(result, bitsPerChannel).slice(0, maxBytes);
+            // Raw extraction never fabricates a byte from an incomplete final group.
+            const completeBytes = Math.floor(result.length * bitsPerChannel / 8);
+            return bitsToBytes(result, bitsPerChannel).slice(0, Math.min(maxBytes, completeBytes));
         }
 
         async function decode(canvas, channelName = null, bitsPerChannel = null, options = {}) {
-            const ctx = canvas.getContext('2d');
-            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const pixels = imageData.data;
-            const totalPixels = canvas.width * canvas.height;
-
-            let channels, bits, header;
-
-            // If config specified, use it directly
-            if (channelName && bitsPerChannel) {
-                channels = CHANNEL_PRESETS[channelName] || [0, 1, 2];
-                bits = bitsPerChannel;
-                const headerBytes = extractRawBits(canvas, channels, bits, HEADER_SIZE);
-                header = parseHeader(headerBytes);
-            } else {
-                // EXHAUSTIVE header search - try ALL channel/bit combinations
-                const allChannelCombos = [
-                    [0, 1, 2],       // RGB
-                    [0, 1, 2, 3],    // RGBA
-                    [0],             // R only
-                    [1],             // G only
-                    [2],             // B only
-                    [3],             // A only
-                    [0, 1],          // RG
-                    [0, 2],          // RB
-                    [1, 2],          // GB
-                    [0, 3],          // RA
-                    [1, 3],          // GA
-                    [2, 3],          // BA
-                    [0, 1, 3],       // RGA
-                    [0, 2, 3],       // RBA
-                    [1, 2, 3],       // GBA
-                ];
-
-                // Try all bit depths 1-8 for each channel combo
-                outerLoop:
-                for (const chanCombo of allChannelCombos) {
-                    for (let bitDepth = 1; bitDepth <= 8; bitDepth++) {
-                        try {
-                            const headerBytes = extractRawBits(canvas, chanCombo, bitDepth, HEADER_SIZE);
-                            const testHeader = parseHeader(headerBytes);
-                            if (testHeader) {
-                                header = testHeader;
-                                channels = chanCombo;
-                                bits = bitDepth;
-                                break outerLoop;
-                            }
-                        } catch (e) {}
-                    }
-                }
+            const found = findStegHeader(canvas, channelName, bitsPerChannel);
+            if (!found) {
+                if (options.allowRaw) return await decodeRaw(canvas, channelName, bitsPerChannel, options.maxBytes || 8192);
+                throw new Error('No supported STEG header found');
             }
-
-            if (!header) {
-                // No STEG header - try raw extraction if requested
-                if (options.allowRaw) {
-                    return await decodeRaw(canvas, channelName, bitsPerChannel, options.maxBytes || 8192);
-                }
-                throw new Error('No STEG header found. Use decodeRaw() for headerless extraction.');
+            const header = found.header;
+            const maxBytes = options.maxOutputBytes ?? 64 * 1024 * 1024;
+            if (!Number.isSafeInteger(maxBytes) || maxBytes < 0 || header.originalLength > maxBytes) {
+                throw new Error('Decoded data exceeds output limit');
             }
-
-            // Use header's stored config for actual data extraction
-            channels = header.channels;
-            bits = header.bitsPerChannel;
-
-            // Extract full data
             const totalLength = HEADER_SIZE + header.payloadLength;
-            const fullData = extractRawBits(canvas, channels, bits, totalLength);
-
-            // Get payload
-            let payload = fullData.slice(HEADER_SIZE, HEADER_SIZE + header.payloadLength);
-
-            // Decompress if needed
-            if (header.compressed) {
-                payload = await decompress(payload);
-            }
-
-            // Verify CRC (silent check)
-            const actualCrc = crc32(payload);
-            if (actualCrc !== header.crc >>> 0) {
-                // CRC mismatch - data may be corrupted
-            }
-
+            const fullData = extractRawBits(canvas, header.channels, header.bitsPerChannel, totalLength, header.bitOffset, header.strategy);
+            if (fullData.length !== totalLength) throw new Error('Incomplete payload');
+            let payload = fullData.slice(HEADER_SIZE);
+            if (header.compressed) payload = await decompress(payload, header.originalLength);
+            if (payload.length !== header.originalLength) throw new Error('Decoded length mismatch');
+            if (crc32(payload) !== header.crc) throw new Error('Checksum mismatch');
             return payload;
         }
 
@@ -11720,6 +11686,7 @@
 
         // Simple XOR encryption (for demonstration - real impl would use SubtleCrypto)
         async function godmodeEncrypt(data, key) {
+            if (typeof key !== 'string' || !key) throw new Error('Encryption requires a nonempty key');
             const keyBytes = new TextEncoder().encode(key);
             const encrypted = new Uint8Array(data.length);
             for (let i = 0; i < data.length; i++) {
@@ -11735,6 +11702,7 @@
         // ============== GHOST MODE FUNCTIONS ==============
         // AES-256-GCM encryption using Web Crypto API
         async function paranoidEncrypt(data, password) {
+            if (typeof password !== 'string' || !password) throw new Error('Encryption requires a nonempty password');
             // Derive key from password using PBKDF2
             const encoder = new TextEncoder();
             const passwordKey = await crypto.subtle.importKey(
@@ -11780,6 +11748,8 @@
         }
 
         async function paranoidDecrypt(data, password) {
+            if (typeof password !== 'string' || !password) throw new Error('Encryption requires a nonempty password');
+            if (data.length < 44) throw new Error('Truncated encrypted payload');
             // Extract salt, iv, and ciphertext
             const salt = data.slice(0, 16);
             const iv = data.slice(16, 28);
