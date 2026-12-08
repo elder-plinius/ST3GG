@@ -1366,7 +1366,17 @@ def encode_batch(
     data_list: List[bytes],
     configs: List[StegConfig]
 ) -> Image.Image:
-    """Encode multiple payloads with different configs (legacy)"""
+    """Encode payloads in disjoint channel/bit planes, without overwriting peers."""
+    if len(data_list) != len(configs):
+        raise ValueError("Each batch payload requires exactly one configuration")
+    occupied = set()
+    for config in configs:
+        config.validate()
+        planes = {(channel, bit) for channel in config.channels
+                  for bit in range(config.bit_offset, config.bit_offset + config.bits_per_channel)}
+        if occupied & planes:
+            raise ValueError("Batch configurations overlap channel/bit planes")
+        occupied.update(planes)
     result = image.copy()
     for data, config in zip(data_list, configs):
         result = encode(result, data, config)

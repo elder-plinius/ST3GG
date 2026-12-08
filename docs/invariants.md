@@ -46,3 +46,12 @@ is supported by `encode`, `decode`, and `detect_encoding` (header concealment is
 separate from payload encryption). Unknown versions remain rejected.
 
 Regression command: `.venv/bin/python -m pytest tests/test_roundtrip_invariants.py`.
+
+## Batch isolation
+
+Every payload must have one configuration. Batch configurations must occupy
+disjoint channel/bit planes, including headers; overlap is rejected before any
+encoding, regardless of strategy or payload size. Disjoint offsets in the same
+channel are supported and remain independently decodable.
+
+Regression command: `.venv/bin/python -m pytest tests/test_batch_invariants.py`.
