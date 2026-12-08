@@ -167,3 +167,25 @@ result fits the 255-byte component limit. A requested extension cannot introduce
 a directory separator; huge random fields fail before allocating their output.
 
 Regression command: `.venv/bin/python -m pytest tests/test_filename_invariants.py`.
+
+## Rechecking and scope
+
+Install the test environment with
+`uv pip install --python .venv/bin/python -e '.[crypto]' -r requirements-test.txt`.
+Run `.venv/bin/python -m pytest -q`, `node --test tests/js/*.test.cjs`, and
+`.venv/bin/python scripts/verify_invariants.py --mutation-check`.
+`pytest.ini` selects the regression directory plus the existing nested tests;
+`test_examples.py` and `test_comprehensive.py` are standalone scripts with module
+side effects and are run separately after regenerating their missing fixtures.
+CI runs the regression suite and mutation checks on Python 3.11 and 3.13.
+
+The project-local `.agents/skills/verify-steg-roundtrip/SKILL.md` records covered
+functions, bounds, setup, mutation counterexamples, and the last confirmed
+product commit. Generated tests exercise real code; this is not a mathematical
+proof or a guarantee that every possible invariant has been discovered. The
+review prioritizes codec/storage contracts, framing, extraction/decompression
+bounds, metadata, CLI behavior, and optional UI backend logic. Heuristic
+steganography detection accuracy, third-party F5/JPEG internals, external model
+services, complete media specifications, and actual GUI rendering are not proven
+by these checks. Python 3.9/3.10 runtime compatibility is not covered by the
+pinned Python 3.11+ verification environment.

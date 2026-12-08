@@ -70,7 +70,10 @@ def test_seed_zero_is_distinct_and_missing_seed_reproducible():
     configs = [create_config(strategy='randomized', seed=seed) for seed in (None, 0, 42)]
     encoded = [encode(image, b'seed payload', config) for config in configs]
     assert encoded[0].tobytes() == encoded[2].tobytes()
-    assert encoded[0].tobytes() != encoded[1].tobytes()
+    # Exclude bootstrap pixels: different serialized seeds alone do not prove
+    # that seed zero selects a different payload traversal.
+    payload_start = ((32 * 8 + 2) // 3) * 4
+    assert encoded[0].tobytes()[payload_start:] != encoded[1].tobytes()[payload_start:]
     for result in encoded:
         assert decode(result) == b'seed payload'
 

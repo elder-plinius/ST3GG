@@ -548,3 +548,35 @@ This tool is intended for **authorized security research**, **CTF competitions**
 </div>
 
 [//]: # (⊰ ST3GG{r34dm3_h4ck3r} - you found the hidden link reference! The Plinian divider lives in all things. LOVE PLINY ⊱)
+
+### Validated storage contracts and regression checks
+
+Configuration factories reject invalid channel masks/order, bit ranges, seeds,
+and strategy names. Decoders validate complete headers and bounded payloads;
+CRC, length, and compressed-stream errors are explicit. Python decoding defaults
+to a 64 MiB output limit (`max_output_bytes` can be set explicitly).
+
+Python sequential/interleaved encoders retain v3 compatibility. Python
+spread/randomized encoders use v4 with an independently readable bootstrap
+header. The browser rejects unsupported v4 files and reads v3 sequential and
+interleaved layouts. Browser PNG exports preserve raw RGBA bytes across canvas
+premultiplication. Automatic encryption requires AES-GCM; explicit legacy XOR
+remains unauthenticated obfuscation, with a 64 KiB input limit.
+
+See [the invariant inventory](docs/invariants.md),
+[browser storage contract](docs/browser-storage.md), and
+[example fixture setup](docs/examples.md) for exact behavior and limitations.
+For changes to the codec, follow the project-local
+[verification skill](.agents/skills/verify-steg-roundtrip/SKILL.md).
+
+```sh
+uv venv .venv
+uv pip install --python .venv/bin/python -e '.[crypto]' -r requirements-test.txt
+.venv/bin/python -m pytest -q
+node --test tests/js/*.test.cjs
+.venv/bin/python scripts/verify_invariants.py --mutation-check
+```
+
+The pinned verification environment requires Python 3.11+ and Node 22+.
+Generated-input and mutation checks exercise the real implementation; they are
+not a formal proof of all possible inputs or of the entire application.

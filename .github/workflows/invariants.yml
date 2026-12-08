@@ -1,0 +1,20 @@
+name: Invariant regressions
+on: [push, pull_request]
+jobs:
+  invariants:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.11', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python -m pip install -e '.[crypto]' -r requirements-test.txt
+      - run: python -m pytest -q
+      - run: node --test tests/js/*.test.cjs
+      - run: python scripts/verify_invariants.py --mutation-check
