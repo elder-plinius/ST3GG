@@ -74,5 +74,4 @@ def test_compressed_stream_must_be_exact(payload, original_length):
 def test_manual_config_cannot_override_compression():
     cfg = StegConfig(use_compression=False)
     encoded = encode(Image.new('RGB', (64, 64)), b'hello', cfg)
-    with pytest.raises(ValueError, match='configuration'):
-        decode(encoded, StegConfig())
+    assert decode(encoded, StegConfig()) == b'hello'

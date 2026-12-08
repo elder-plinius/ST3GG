@@ -17,7 +17,7 @@ Only implemented format versions are accepted. Reserved bytes must be zero,
 lengths and CRC must fit uint32, and uncompressed lengths must agree. Header
 lengths cannot allocate extraction buffers beyond carrier capacity. Extraction
 requires a real RGBA byte array and cannot invent zero-filled missing units.
-An explicit decode configuration must match the stored configuration.
+An explicit decode layout must match the stored layout; the stored compression flag always controls decompression.
 
 Decode defaults to a 64 MiB output limit, configurable with `max_output_bytes`.
 Decompression is limited to the declared original length plus one byte and
@@ -85,3 +85,16 @@ inflated. PIL metadata writes follow the same text contract. This validates
 framing and metadata, not the decompressed IDAT pixel stream.
 
 Regression command: `.venv/bin/python -m pytest tests/test_png_invariants.py`.
+
+## CLI contracts
+
+The documented Typer commands `encode`, `decode`, and `info` are registered
+explicitly; historical `*-cmd` spellings remain hidden aliases. Both CLIs require
+exactly one payload source and allow an explicitly empty text payload. Prepared
+compressed/encrypted payload size is checked by the engine. An explicitly
+requested encryption/decryption operation cannot be skipped when its module is
+unavailable. Seed zero survives CLI parsing. JSON metadata requires an object of
+string values, filename generation counts are bounded to 1–1000, and reported
+PNG text chunk types match the bytes written.
+
+Regression command: `.venv/bin/python -m pytest tests/test_cli_invariants.py`.

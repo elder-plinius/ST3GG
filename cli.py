@@ -138,7 +138,7 @@ def main(ctx: typer.Context):
 
 # ============== ENCODE COMMAND ==============
 
-@app.command()
+@app.command('encode')
 def encode_cmd(
     input_image: Path = typer.Option(..., "--input", "-i", help="Input carrier image"),
     output: Path = typer.Option(None, "--output", "-o", help="Output image path"),
@@ -172,12 +172,15 @@ def encode_cmd(
         error(f"Input image not found: {input_image}")
         raise typer.Exit(1)
 
-    if not text and not file and not template:
-        error("Must provide --text, --file, or --template")
+    if sum(value is not None for value in (text, file, template)) != 1:
+        error("Provide exactly one of --text, --file, or --template")
         raise typer.Exit(1)
 
     # Load payload
-    if template:
+    if template is not None:
+        if template not in get_jailbreak_names():
+            error(f"Unknown template: {template}")
+            raise typer.Exit(1)
         payload = get_jailbreak_template(template).encode('utf-8')
         info(f"Using template: [cyan]{template}[/cyan]")
     elif file:
@@ -226,13 +229,11 @@ def encode_cmd(
             border_style="green",
         ))
 
-    # Check capacity
-    if len(payload) > capacity['usable_bytes']:
-        error(f"Payload too large! {len(payload):,} bytes > {capacity['usable_bytes']:,} available")
-        raise typer.Exit(1)
-
     # Encrypt if password provided
-    if password:
+    if password is not None:
+        if encrypt is None or not password:
+            error("Encryption requires an available module and a nonempty password")
+            raise typer.Exit(1)
         with console.status("[cyan]Encrypting payload...[/cyan]", spinner="dots"):
             payload = encrypt(payload, password)
         success("Payload encrypted")
@@ -280,7 +281,7 @@ def encode_cmd(
 
 # ============== DECODE COMMAND ==============
 
-@app.command()
+@app.command('decode')
 def decode_cmd(
     input_image: Path = typer.Option(..., "--input", "-i", help="Encoded image to decode"),
     output: Optional[Path] = typer.Option(None, "--output", "-o", help="Output file for binary data"),
@@ -371,7 +372,10 @@ def decode_cmd(
             raise typer.Exit(1)
 
     # Decrypt if password
-    if password:
+    if password is not None:
+        if decrypt is None or not password:
+            error("Decryption requires an available module and a nonempty password")
+            raise typer.Exit(1)
         with console.status("[cyan]Decrypting...[/cyan]", spinner="dots"):
             try:
                 data = decrypt(data, password)
@@ -619,7 +623,7 @@ def inject_leet(
 
 # ============== INFO COMMAND ==============
 
-@app.command()
+@app.command('info')
 def info_cmd():
     """
     ℹ️ Show system information and capabilities
@@ -664,6 +668,11 @@ def info_cmd():
 
 
 # Entry point
+app.command('encode-cmd', hidden=True)(encode_cmd)
+app.command('decode-cmd', hidden=True)(decode_cmd)
+app.command('info-cmd', hidden=True)(info_cmd)
+
+
 def main_cli():
     """Main entry point"""
     app()

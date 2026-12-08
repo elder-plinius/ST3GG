@@ -1015,6 +1015,7 @@ def _find_header(flat_pixels, config=None, password=None):
                 supplied = config
                 if supplied.strategy == EncodingStrategy.RANDOMIZED and supplied.seed is None:
                     supplied = replace(supplied, seed=42)
+                supplied = replace(supplied, use_compression=stored.use_compression)
                 if supplied.to_bytes() != stored.to_bytes():
                     raise ValueError("Explicit configuration does not match encoded header")
             if header.version == DISTRIBUTED_VERSION:
