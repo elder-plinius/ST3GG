@@ -11,6 +11,8 @@ This module provides 264+ analysis functions covering:
 - Fonts: TTF, OTF, WOFF
 """
 
+from png_chunks import parse_png_chunks
+
 import struct
 import zlib
 import io
@@ -698,6 +700,11 @@ def png_parse_chunks(data: bytes) -> Dict[str, Any]:
     if not data.startswith(PNG_MAGIC):
         return {'error': 'Not a valid PNG file', 'valid': False}
 
+    try:
+        frames = parse_png_chunks(data, verify_crc=False)
+    except ValueError as exc:
+        return {'error': str(exc), 'valid': False}
+
     chunks = []
     pos = 8  # Skip magic bytes
     total_idat_size = 0
@@ -803,7 +810,7 @@ def png_parse_chunks(data: bytes) -> Dict[str, Any]:
     after_iend = len(data) - pos
 
     return {
-        'valid': True,
+        'valid': all(frame['crc_valid'] for frame in frames),
         'chunks': chunks,
         'chunk_count': len(chunks),
         'chunk_type_counts': chunk_type_counts,

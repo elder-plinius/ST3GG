@@ -68,3 +68,20 @@ nonempty legacy ciphertext compatibility, supports empty input, and is limited
 to 64 KiB because its historical KDF cost scales with payload size.
 
 Regression command: `.venv/bin/python -m pytest tests/test_crypto_invariants.py`.
+
+## PNG framing and metadata
+
+Mutation and analysis share a structural PNG parser: complete bounded chunks,
+valid type letters, one initial valid IHDR, legal palette/IDAT order, at least one
+IDAT, and an empty terminal IEND. Mutators require CRC integrity; forensic
+analysis preserves CRC diagnostics and marks the file invalid. Trailing data is
+preserved and cannot impersonate IEND. Custom metadata chunks must be ancillary
+and private, with an uppercase reserved third letter.
+
+Keywords obey PNG's 1–79-byte Latin-1 rules. Text is NUL-free and at most 1 MiB;
+UTF-8 international fields and compression headers are validated. Compressed
+zTXt/iTXt must be a single complete bounded stream; compressed iTXt is actually
+inflated. PIL metadata writes follow the same text contract. This validates
+framing and metadata, not the decompressed IDAT pixel stream.
+
+Regression command: `.venv/bin/python -m pytest tests/test_png_invariants.py`.

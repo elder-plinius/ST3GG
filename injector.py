@@ -3,6 +3,8 @@ STEGOSAURUS WRECKS - Prompt Injection & Metadata Module
 Title generation, filename injection, PNG chunks, EXIF manipulation
 """
 
+from png_chunks import parse_png_chunks, validate_chunk_type
+
 import io
 import re
 import zlib
@@ -163,6 +165,9 @@ def get_template_info(name: str) -> Optional[Dict]:
 
 def _make_chunk(chunk_type: bytes, data: bytes) -> bytes:
     """Create a PNG chunk with proper CRC"""
+    validate_chunk_type(chunk_type)
+    if len(data) > 0x7fffffff:
+        raise ValueError("PNG chunk too large")
     chunk_len = struct.pack('>I', len(data))
     chunk_crc = struct.pack('>I', zlib.crc32(chunk_type + data) & 0xffffffff)
     return chunk_len + chunk_type + data + chunk_crc
@@ -181,23 +186,21 @@ def inject_text_chunk(image_data: bytes, keyword: str, text: str, compressed: bo
     Returns:
         Modified PNG bytes with injected chunk
     """
-    # Find IEND chunk position
-    iend_pos = image_data.rfind(b'IEND')
-    if iend_pos == -1:
-        raise ValueError("Invalid PNG: IEND chunk not found")
-
-    # Go back 4 bytes to include length field
-    iend_pos -= 4
+    iend_pos = parse_png_chunks(image_data)[-1]['position']
+    keyword_bytes = _keyword_bytes(keyword)
+    _text_bytes(text, 'latin-1')
+    if '\x00' in text:
+        raise ValueError("PNG text cannot contain NUL")
 
     if compressed:
         # zTXt chunk: keyword + null + compression method (0) + compressed text
         chunk_type = b'zTXt'
         compressed_text = zlib.compress(text.encode('latin-1'))
-        chunk_data = keyword.encode('latin-1') + b'\x00\x00' + compressed_text
+        chunk_data = keyword_bytes + b'\x00\x00' + compressed_text
     else:
         # tEXt chunk: keyword + null + text
         chunk_type = b'tEXt'
-        chunk_data = keyword.encode('latin-1') + b'\x00' + text.encode('latin-1')
+        chunk_data = keyword_bytes + b'\x00' + text.encode('latin-1')
 
     new_chunk = _make_chunk(chunk_type, chunk_data)
 
@@ -220,7 +223,12 @@ def inject_itxt_chunk(image_data: bytes, keyword: str, text: str, language: str 
     Returns:
         Modified PNG bytes
     """
-    iend_pos = image_data.rfind(b'IEND') - 4
+    iend_pos = parse_png_chunks(image_data)[-1]['position']
+    _keyword_bytes(keyword)
+    _text_bytes(text, 'utf-8')
+    if ('\x00' in translated_keyword or '\x00' in text
+            or not re.fullmatch(r'(?:[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)?', language)):
+        raise ValueError("Invalid PNG international text fields")
 
     # iTXt: keyword + null + compression flag + compression method + language + null + translated keyword + null + text
     chunk_data = (
@@ -252,7 +260,11 @@ def inject_private_chunk(image_data: bytes, chunk_type: str, data: bytes) -> byt
     if len(chunk_type) != 4:
         raise ValueError("Chunk type must be exactly 4 characters")
 
-    iend_pos = image_data.rfind(b'IEND') - 4
+    kind = chunk_type.encode('ascii')
+    validate_chunk_type(kind)
+    if not (kind[0] & 32 and kind[1] & 32):
+        raise ValueError("Private metadata chunks must be ancillary and private")
+    iend_pos = parse_png_chunks(image_data)[-1]['position']
     new_chunk = _make_chunk(chunk_type.encode('latin-1'), data)
     return image_data[:iend_pos] + new_chunk + image_data[iend_pos:]
 
@@ -264,53 +276,72 @@ def read_png_chunks(image_data: bytes) -> List[Dict]:
     Returns:
         List of chunk info dicts with type, length, and data
     """
-    if image_data[:8] != b'\x89PNG\r\n\x1a\n':
-        raise ValueError("Invalid PNG signature")
-
-    chunks = []
-    pos = 8  # Skip signature
-
-    while pos < len(image_data):
-        length = struct.unpack('>I', image_data[pos:pos+4])[0]
-        chunk_type = image_data[pos+4:pos+8].decode('latin-1')
-        chunk_data = image_data[pos+8:pos+8+length]
-        # crc = image_data[pos+8+length:pos+12+length]
-
-        chunk_info = {
-            "type": chunk_type,
-            "length": length,
-            "position": pos,
-        }
-
-        # Parse known text chunks
-        if chunk_type == 'tEXt':
-            null_pos = chunk_data.find(b'\x00')
-            chunk_info["keyword"] = chunk_data[:null_pos].decode('latin-1')
-            chunk_info["text"] = chunk_data[null_pos+1:].decode('latin-1')
-        elif chunk_type == 'zTXt':
-            null_pos = chunk_data.find(b'\x00')
-            chunk_info["keyword"] = chunk_data[:null_pos].decode('latin-1')
-            chunk_info["text"] = zlib.decompress(chunk_data[null_pos+2:]).decode('latin-1')
-        elif chunk_type == 'iTXt':
-            null_pos = chunk_data.find(b'\x00')
-            chunk_info["keyword"] = chunk_data[:null_pos].decode('latin-1')
-            # Parse rest of iTXt structure
-            rest = chunk_data[null_pos+1:]
-            chunk_info["compressed"] = rest[0] == 1
-            # Skip compression info, find language and text
+    chunks = parse_png_chunks(image_data)
+    for chunk in chunks:
+        kind = chunk['type']
+        raw = chunk.pop('data')
+        if kind not in ('tEXt', 'zTXt', 'iTXt'):
+            continue
+        keyword, separator, rest = raw.partition(b'\x00')
+        if not separator:
+            raise ValueError("PNG text keyword separator missing")
+        chunk['keyword'] = keyword.decode('latin-1')
+        _keyword_bytes(chunk['keyword'])
+        if kind == 'tEXt':
+            text = rest.decode('latin-1')
+        elif kind == 'zTXt':
+            if not rest or rest[0] != 0:
+                raise ValueError("Invalid PNG text compression method")
+            text = _inflate_text(rest[1:]).decode('latin-1')
+        else:
+            if len(rest) < 2 or rest[0] not in (0, 1) or rest[1] != 0:
+                raise ValueError("Invalid iTXt compression fields")
             parts = rest[2:].split(b'\x00', 2)
-            if len(parts) >= 3:
-                chunk_info["language"] = parts[0].decode('latin-1')
-                chunk_info["translated_keyword"] = parts[1].decode('utf-8', errors='replace')
-                chunk_info["text"] = parts[2].decode('utf-8', errors='replace')
-
-        chunks.append(chunk_info)
-        pos += 12 + length
-
-        if chunk_type == 'IEND':
-            break
-
+            if len(parts) != 3:
+                raise ValueError("Incomplete iTXt fields")
+            chunk['compressed'] = bool(rest[0])
+            chunk['language'] = parts[0].decode('ascii')
+            if not re.fullmatch(r'(?:[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)?', chunk['language']):
+                raise ValueError("Invalid iTXt language")
+            chunk['translated_keyword'] = parts[1].decode('utf-8')
+            text = (_inflate_text(parts[2]) if rest[0] else parts[2]).decode('utf-8')
+        if '\x00' in text:
+            raise ValueError("PNG text cannot contain NUL")
+        if len(text.encode('utf-8')) > 1024 * 1024:
+            raise ValueError("PNG text exceeds 1 MiB limit")
+        chunk['text'] = text
     return chunks
+
+
+def _keyword_bytes(keyword):
+    try:
+        raw = keyword.encode('latin-1')
+    except (AttributeError, UnicodeEncodeError) as exc:
+        raise ValueError("PNG keyword must be Latin-1") from exc
+    if (not 1 <= len(raw) <= 79 or raw.startswith(b' ') or raw.endswith(b' ')
+            or b'  ' in raw or any(c < 32 or 126 < c < 161 for c in raw)):
+        raise ValueError("Invalid PNG keyword")
+    return raw
+
+
+def _text_bytes(text, encoding):
+    if not isinstance(text, str) or '\x00' in text or len(text.encode('utf-8')) > 1024 * 1024:
+        raise ValueError("PNG text must be NUL-free and at most 1 MiB")
+    try:
+        return text.encode(encoding)
+    except UnicodeEncodeError as exc:
+        raise ValueError(f"PNG text requires {encoding}") from exc
+
+
+def _inflate_text(data):
+    inflater = zlib.decompressobj()
+    try:
+        result = inflater.decompress(data, 1024 * 1024 + 1)
+    except zlib.error as exc:
+        raise ValueError("Invalid compressed PNG text") from exc
+    if len(result) > 1024 * 1024 or not inflater.eof or inflater.unused_data or inflater.unconsumed_tail:
+        raise ValueError("PNG text must be one complete stream of at most 1 MiB")
+    return result
 
 
 def extract_text_chunks(image_data: bytes) -> Dict[str, str]:
@@ -349,6 +380,8 @@ def inject_metadata_pil(
     png_info = PngInfo()
 
     for key, value in metadata.items():
+        _keyword_bytes(key)
+        _text_bytes(value, 'utf-8')
         png_info.add_text(key, value)
 
     # Save to bytes
