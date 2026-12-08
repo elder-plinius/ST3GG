@@ -5351,10 +5351,49 @@
             const ctx = canvas.getContext('2d', { willReadFrequently: true });
             const imageData = ctx.createImageData(parsed.width, parsed.height);
             imageData.data.set(parsed.pixels);
-            ctx.putImageData(imageData, 0, 0); // putImageData does NOT premultiply!
+            ctx.putImageData(imageData, 0, 0);
+            // Canvas backing stores may premultiply transparent colors. Keep the
+            // original bytes for steg extraction and lossless PNG serialization.
+            canvas._steggRawPixels = {width: parsed.width, height: parsed.height,
+                                     data: new Uint8Array(parsed.pixels)};
             return canvas;
         }
 
+
+        function getStegPixels(canvas) {
+            const raw = canvas._steggRawPixels;
+            if (raw && raw.width === canvas.width && raw.height === canvas.height &&
+                raw.data.length === canvas.width * canvas.height * 4) return raw.data;
+            return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+        }
+
+        async function stegCanvasToPngBlob(canvas) {
+            const width = canvas.width, height = canvas.height;
+            const rowBytes = width * 4, rawLength = height * (rowBytes + 1);
+            if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
+                !Number.isSafeInteger(rawLength) || rawLength > 64 * 1024 * 1024) throw new Error('PNG output exceeds pixel limit');
+            const pixels = getStegPixels(canvas);
+            const rows = new Uint8Array(rawLength);
+            for (let row = 0; row < height; row++) {
+                rows.set(pixels.subarray(row * rowBytes, (row + 1) * rowBytes), row * (rowBytes + 1) + 1);
+            }
+            const chunk = (type, data) => {
+                const result = new Uint8Array(data.length + 12);
+                const view = new DataView(result.buffer);
+                view.setUint32(0, data.length);
+                result.set(new TextEncoder().encode(type), 4);
+                result.set(data, 8);
+                view.setUint32(data.length + 8, crc32(result.subarray(4, data.length + 8)));
+                return result;
+            };
+            const header = new Uint8Array(13);
+            const view = new DataView(header.buffer);
+            view.setUint32(0, width); view.setUint32(4, height);
+            header[8] = 8; header[9] = 6;
+            return new Blob([new Uint8Array([137,80,78,71,13,10,26,10]),
+                chunk('IHDR', header), chunk('IDAT', await compress(rows)), chunk('IEND', new Uint8Array())],
+                {type: 'image/png'});
+        }
 
         function crc32(data) {
             let crc = 0xFFFFFFFF;
@@ -5577,6 +5616,7 @@
         async function encode(canvas, data, channelName, bitsPerChannel) {
             const ctx = canvas.getContext('2d');
             const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            imageData.data.set(getStegPixels(canvas));
             const pixels = imageData.data;
 
             const channels = CHANNEL_PRESETS[channelName];
@@ -5626,6 +5666,8 @@
                 }
             }
 
+            canvas._steggRawPixels = {width: canvas.width, height: canvas.height,
+                                     data: new Uint8Array(pixels)};
             ctx.putImageData(imageData, 0, 0);
 
             return canvas;
@@ -5660,8 +5702,7 @@
             validateLsbConfig(channels, bitsPerChannel, bitOffset);
             if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new Error('Invalid extraction length');
             if (!['interleaved', 'sequential'].includes(strategy)) throw new Error('Unsupported extraction strategy');
-            const ctx = canvas.getContext('2d');
-            const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            const pixels = getStegPixels(canvas);
             const totalPixels = canvas.width * canvas.height;
             const unitsNeeded = Math.min(Math.ceil(maxBytes * 8 / bitsPerChannel), totalPixels * channels.length);
             const bitMask = (1 << bitsPerChannel) - 1;
@@ -9139,7 +9180,7 @@
             }
         }
 
-        function downloadResult() {
+        async function downloadResult() {
             const customName = document.getElementById('download-filename')?.value || 'stego_output';
 
             // Handle F5 JPEG output
@@ -9170,8 +9211,10 @@
 
             const link = document.createElement('a');
             link.download = `${customName}.png`;
-            link.href = state.encodedResult.toDataURL('image/png');
+            const url = URL.createObjectURL(await stegCanvasToPngBlob(state.encodedResult));
+            link.href = url;
             link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
 
         async function doSmartScan() {
@@ -11357,7 +11400,7 @@
 
                 // If there are more carriers, convert to PNG bytes for next layer
                 if (i < carriers.length - 1) {
-                    const blob = await new Promise(resolve => carrier.canvas.toBlob(resolve, 'image/png'));
+                    const blob = await stegCanvasToPngBlob(carrier.canvas);
                     currentData = new Uint8Array(await blob.arrayBuffer());
                     layerInfo[layerInfo.length - 1].outputSize = currentData.length;
                 } else {
@@ -11503,14 +11546,14 @@
                 const result = await matryoshkaEncode(payload, carriers, channelName, bitsPerChannel, embedMode);
 
                 // Download result
-                result.canvas.toBlob(blob => {
+                await stegCanvasToPngBlob(result.canvas).then(blob => {
                     const url = URL.createObjectURL(blob);
                     const a = document.createElement('a');
                     a.href = url;
                     a.download = `matryoshka_encoded.png`;
                     a.click();
                     URL.revokeObjectURL(url);
-                }, 'image/png');
+                });
 
                 notify(`🪆 Encoded! ${depth} layers, ${modeLabel}, ${outerCanvas.width}x${outerCanvas.height}`, 'success');
 
@@ -12523,14 +12566,14 @@
 
                 // Download
                 const ghostSuffix = ghost ? '_ghost' : '';
-                resultCanvas.toBlob(blob => {
+                await stegCanvasToPngBlob(resultCanvas).then(blob => {
                     const url = URL.createObjectURL(blob);
                     const a = document.createElement('a');
                     a.href = url;
                     a.download = `godmode_${embedMode}${ghostSuffix}_encoded.png`;
                     a.click();
                     URL.revokeObjectURL(url);
-                }, 'image/png');
+                });
 
                 const modeInfo = embedMode === 'dct' ? 'DCT (compression-resistant)' : `LSB ${density}% density`;
                 const ghostInfo = ghost ? ' + 👻 Ghost Mode' : '';
@@ -17371,7 +17414,7 @@
                         await encode(stegCanvas, msgBytes, channelName, bits);
 
                         // Create downloadable PNG
-                        const blob = await new Promise(r => stegCanvas.toBlob(r, 'image/png'));
+                        const blob = await stegCanvasToPngBlob(stegCanvas);
                         const url = URL.createObjectURL(blob);
 
                         // Display as artifact
@@ -17415,7 +17458,7 @@
                     stegCanvas.getContext('2d').drawImage(canvas, 0, 0);
                     try {
                         await pvdEncode(stegCanvas, msgBytes, params.direction || 'horizontal', params.rangeType || 'wu-tsai');
-                        const blob = await new Promise(r => stegCanvas.toBlob(r, 'image/png'));
+                        const blob = await stegCanvasToPngBlob(stegCanvas);
                         const pngData = new Uint8Array(await blob.arrayBuffer());
                         displayArtifact({
                             id: Date.now(), method: `PVD Encode (${params.direction || 'horizontal'}, ${params.rangeType || 'wu-tsai'})`,
@@ -17443,7 +17486,7 @@
                     stegCanvas.getContext('2d').drawImage(canvas, 0, 0);
                     try {
                         await dctEncode(stegCanvas, msgBytes, params.robustness || 'medium');
-                        const blob = await new Promise(r => stegCanvas.toBlob(r, 'image/png'));
+                        const blob = await stegCanvasToPngBlob(stegCanvas);
                         const pngData = new Uint8Array(await blob.arrayBuffer());
                         displayArtifact({
                             id: Date.now(), method: `DCT Encode (${params.robustness || 'medium'})`,
@@ -17471,7 +17514,7 @@
                     stegCanvas.getContext('2d').drawImage(canvas, 0, 0);
                     try {
                         await chromaEncode(stegCanvas, msgBytes, 'ycbcr', params.channel || 'both');
-                        const blob = await new Promise(r => stegCanvas.toBlob(r, 'image/png'));
+                        const blob = await stegCanvasToPngBlob(stegCanvas);
                         const pngData = new Uint8Array(await blob.arrayBuffer());
                         displayArtifact({
                             id: Date.now(), method: `Chroma Encode (${params.channel || 'both'})`,

@@ -6,7 +6,7 @@ const zlib = require('node:zlib');
 const html = fs.readFileSync('index.html', 'utf8');
 
 const {loadFunctions, canvas} = require('./load_browser.cjs');
-const names = ['validateLsbConfig', 'bytesToBits', 'bitsToBytes', 'crc32', 'compress', 'decompress',
+const names = ['getStegPixels', 'stegCanvasToPngBlob', 'validateLsbConfig', 'bytesToBits', 'bitsToBytes', 'crc32', 'compress', 'decompress',
     'createHeader', 'parseHeader', 'encode', 'extractRawBits', 'findStegHeader', 'decode',
     'godmodeEncrypt', 'paranoidEncrypt', 'paranoidDecrypt'];
 
@@ -121,4 +121,50 @@ print(json.dumps(fixtures))
         carrier.getContext().getImageData().data.set(pixels);
         assert.equal(new TextDecoder().decode(await api.decode(carrier)), 'cross-language');
     }
+});
+
+
+test('raw byte preservation survives a canvas that destroys transparent color bits', async () => {
+    const api = loadFunctions([...names, 'readPngChunks', 'parsePngToPixels', 'pngBytesToCanvas']);
+    let stored = new Uint8Array(32 * 32 * 4).fill(201);
+    const carrier = {width:32, height:32, getContext() {return {
+        getImageData() {return {data: stored.slice()};},
+        putImageData(image) { stored = image.data.map((value, i) => i % 4 === 3 ? value : 0); }
+    };}};
+    const secret = new TextEncoder().encode('transparent color payload');
+    await api.encode(carrier, secret, 'RGBA', 3);
+    assert.deepEqual(await api.decode(carrier), secret);
+    const blob = await api.stegCanvasToPngBlob(carrier);
+    const parsed = await api.parsePngToPixels(new Uint8Array(await blob.arrayBuffer()));
+    assert.deepEqual(parsed.pixels, api.getStegPixels(carrier));
+    // A simulated canvas upload also corrupts putImageData: the raw PNG bytes
+    // retained by pngBytesToCanvas must still drive extraction.
+    api.document = {createElement() {return {width:0,height:0,getContext() {return {
+        createImageData(width,height) {return {data:new Uint8Array(width*height*4)};},
+        putImageData() {}, getImageData() {return {data:new Uint8Array(32*32*4)};}
+    };}};}};
+    const reloaded = await api.pngBytesToCanvas(new Uint8Array(await blob.arrayBuffer()));
+    assert.deepEqual(await api.decode(reloaded), secret);
+});
+
+
+test('all inline browser scripts remain syntactically valid', () => {
+    for (const match of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
+        new vm.Script(match[1]);
+    }
+});
+
+
+test('browser PNG output decodes with Pillow and the independent Python codec', async () => {
+    const {execFileSync} = require('node:child_process');
+    const python = process.env.PYTHON || (fs.existsSync('.venv/bin/python') ? '.venv/bin/python' : 'python3');
+    const api = loadFunctions(names);
+    const carrier = canvas();
+    const payload = new TextEncoder().encode('PNG export interoperability');
+    await api.encode(carrier, payload, 'RGBA', 3);
+    const blob = await api.stegCanvasToPngBlob(carrier);
+    const output = execFileSync(python, ['-c',
+        'import io,sys; from PIL import Image; from steg_core import decode; image=Image.open(io.BytesIO(sys.stdin.buffer.read())); print(decode(image).decode())'],
+        {input: Buffer.from(await blob.arrayBuffer()), encoding:'utf8'});
+    assert.equal(output.trim(), 'PNG export interoperability');
 });
