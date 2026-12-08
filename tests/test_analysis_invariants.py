@@ -101,3 +101,26 @@ def test_nested_zip_reads_are_bounded(monkeypatch):
         return result
     monkeypatch.setattr(zipfile.ZipFile, 'getinfo', info)
     assert 'limit' in zip_decode(data.getvalue())['error']
+
+
+def test_archive_readers_close_and_preserve_plain_and_nested_findings(monkeypatch):
+    import zipfile
+    inner_data = io.BytesIO()
+    with zipfile.ZipFile(inner_data, 'w') as inner:
+        inner.writestr('message.txt', 'nested payload')
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, 'w') as archive:
+        archive.writestr('ordinary.txt', 'ignored')
+        archive.writestr('secret.txt', 'plain payload')
+        archive.writestr('inner.zip', inner_data.getvalue())
+    closed = []
+    original = zipfile.ZipFile.close
+    def close(self):
+        closed.append(self)
+        return original(self)
+    monkeypatch.setattr(zipfile.ZipFile, 'close', close)
+    result = zip_decode(data.getvalue())
+    assert 'error' not in result
+    assert any('plain payload' in finding for finding in result['findings'])
+    assert any('nested payload' in finding for finding in result['findings'])
+    assert len(closed) >= 2 and all(archive.fp is None for archive in closed)

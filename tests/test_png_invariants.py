@@ -121,3 +121,14 @@ def test_writers_do_not_emit_unreadable_text(png, text):
                       lambda: inject_metadata_pil(Image.new('RGB', (1, 1)), {'Comment': text})):
         with pytest.raises(ValueError):
             operation()
+
+
+def test_forensic_text_reader_uses_same_bounded_parser(png):
+    from analysis_tools import png_extract_text_chunks
+    raw = b'Comment\x00\x01\x00\x00\x00' + zlib.compress('秘密'.encode())
+    report = png_extract_text_chunks(before_iend(png, _make_chunk(b'iTXt', raw)))
+    assert report['text_chunks'][0]['text'] == '秘密'
+    bomb = b'Comment\x00\x00' + zlib.compress(b'x' * (1024 * 1024 + 1))
+    report = png_parse_chunks(before_iend(png, _make_chunk(b'zTXt', bomb)))
+    assert not report['valid']
+    assert any('error' in chunk.get('parsed', {}) for chunk in report['chunks'])

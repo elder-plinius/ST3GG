@@ -289,39 +289,44 @@ def read_png_chunks(image_data: bytes) -> List[Dict]:
     """
     chunks = parse_png_chunks(image_data)
     for chunk in chunks:
-        kind = chunk['type']
-        raw = chunk.pop('data')
-        if kind not in ('tEXt', 'zTXt', 'iTXt'):
-            continue
-        keyword, separator, rest = raw.partition(b'\x00')
-        if not separator:
-            raise ValueError("PNG text keyword separator missing")
-        chunk['keyword'] = keyword.decode('latin-1')
-        _keyword_bytes(chunk['keyword'])
-        if kind == 'tEXt':
-            text = rest.decode('latin-1')
-        elif kind == 'zTXt':
-            if not rest or rest[0] != 0:
-                raise ValueError("Invalid PNG text compression method")
-            text = _inflate_text(rest[1:]).decode('latin-1')
-        else:
-            if len(rest) < 2 or rest[0] not in (0, 1) or rest[1] != 0:
-                raise ValueError("Invalid iTXt compression fields")
-            parts = rest[2:].split(b'\x00', 2)
-            if len(parts) != 3:
-                raise ValueError("Incomplete iTXt fields")
-            chunk['compressed'] = bool(rest[0])
-            chunk['language'] = parts[0].decode('ascii')
-            if not re.fullmatch(r'(?:[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)?', chunk['language']):
-                raise ValueError("Invalid iTXt language")
-            chunk['translated_keyword'] = parts[1].decode('utf-8')
-            text = (_inflate_text(parts[2]) if rest[0] else parts[2]).decode('utf-8')
-        if '\x00' in text:
-            raise ValueError("PNG text cannot contain NUL")
-        if len(text.encode('utf-8')) > 1024 * 1024:
-            raise ValueError("PNG text exceeds 1 MiB limit")
-        chunk['text'] = text
+        _parse_text_chunk(chunk)
     return chunks
+
+
+def _parse_text_chunk(chunk):
+    """Parse one bounded metadata chunk; shared with forensic reporting."""
+    kind = chunk['type']
+    raw = chunk.pop('data')
+    if kind not in ('tEXt', 'zTXt', 'iTXt'):
+        return
+    keyword, separator, rest = raw.partition(b'\x00')
+    if not separator:
+        raise ValueError("PNG text keyword separator missing")
+    chunk['keyword'] = keyword.decode('latin-1')
+    _keyword_bytes(chunk['keyword'])
+    if kind == 'tEXt':
+        text = rest.decode('latin-1')
+    elif kind == 'zTXt':
+        if not rest or rest[0] != 0:
+            raise ValueError("Invalid PNG text compression method")
+        text = _inflate_text(rest[1:]).decode('latin-1')
+    else:
+        if len(rest) < 2 or rest[0] not in (0, 1) or rest[1] != 0:
+            raise ValueError("Invalid iTXt compression fields")
+        parts = rest[2:].split(b'\x00', 2)
+        if len(parts) != 3:
+            raise ValueError("Incomplete iTXt fields")
+        chunk['compressed'] = bool(rest[0])
+        chunk['language'] = parts[0].decode('ascii')
+        if not re.fullmatch(r'(?:[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)?', chunk['language']):
+            raise ValueError("Invalid iTXt language")
+        chunk['translated_keyword'] = parts[1].decode('utf-8')
+        text = (_inflate_text(parts[2]) if rest[0] else parts[2]).decode('utf-8')
+    if '\x00' in text:
+        raise ValueError("PNG text cannot contain NUL")
+    if len(text.encode('utf-8')) > 1024 * 1024:
+        raise ValueError("PNG text exceeds 1 MiB limit")
+    chunk['text'] = text
 
 
 def _keyword_bytes(keyword):

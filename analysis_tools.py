@@ -766,28 +766,16 @@ def png_parse_chunks(data: bytes) -> Dict[str, Any]:
             }
 
         # Parse text chunks
-        elif chunk_type == 'tEXt':
-            null_pos = chunk_data.find(b'\x00')
-            if null_pos != -1:
-                keyword = chunk_data[:null_pos].decode('latin-1', errors='replace')
-                text = chunk_data[null_pos+1:].decode('latin-1', errors='replace')
-                chunk_info['parsed'] = {'keyword': keyword, 'text': text[:500]}
-
-        elif chunk_type == 'zTXt':
-            null_pos = chunk_data.find(b'\x00')
-            if null_pos != -1:
-                keyword = chunk_data[:null_pos].decode('latin-1', errors='replace')
-                try:
-                    text = zlib.decompress(chunk_data[null_pos+2:]).decode('latin-1', errors='replace')
-                    chunk_info['parsed'] = {'keyword': keyword, 'text': text[:500], 'compressed': True}
-                except:
-                    chunk_info['parsed'] = {'keyword': keyword, 'error': 'Decompression failed'}
-
-        elif chunk_type == 'iTXt':
-            null_pos = chunk_data.find(b'\x00')
-            if null_pos != -1:
-                keyword = chunk_data[:null_pos].decode('latin-1', errors='replace')
-                chunk_info['parsed'] = {'keyword': keyword}
+        elif chunk_type in ('tEXt', 'zTXt', 'iTXt'):
+            from injector import _parse_text_chunk
+            parsed = {'type': chunk_type, 'data': chunk_data}
+            try:
+                _parse_text_chunk(parsed)
+                parsed.pop('type')
+                parsed['text'] = parsed['text'][:500]
+                chunk_info['parsed'] = parsed
+            except ValueError as exc:
+                chunk_info['parsed'] = {'error': str(exc)}
 
         # Parse tIME
         elif chunk_type == 'tIME' and chunk_length == 7:
@@ -815,7 +803,8 @@ def png_parse_chunks(data: bytes) -> Dict[str, Any]:
     after_iend = len(data) - pos
 
     return {
-        'valid': all(frame['crc_valid'] for frame in frames),
+        'valid': (all(frame['crc_valid'] for frame in frames)
+                  and all('error' not in chunk.get('parsed', {}) for chunk in chunks)),
         'chunks': chunks,
         'chunk_count': len(chunks),
         'chunk_type_counts': chunk_type_counts,
@@ -2282,32 +2271,31 @@ def zip_decode(data: bytes) -> Dict[str, Any]:
     import zipfile
     results = {'found': False, 'findings': []}
     try:
-        zf = zipfile.ZipFile(io.BytesIO(data))
-        if zf.comment:
-            results['comment'] = zf.comment.decode('utf-8', errors='replace')[:200]
-            results['found'] = True
-            results['findings'].append(f'ZIP comment: {results["comment"][:60]}')
-        for name in zf.namelist():
-            if any(s in name.lower() for s in ['secret', 'hidden', 'steg', 'flag', 'inner.zip']):
-                info = zf.getinfo(name)
-                if info.file_size > 16 * 1024 * 1024:
-                    raise ValueError("ZIP member exceeds 16 MiB analysis limit")
-                with zf.open(info) as member:
-                    content = member.read(16 * 1024 * 1024 + 1)
-                if len(content) > 16 * 1024 * 1024:
-                    raise ValueError("ZIP member exceeds analysis limit")
-                if content[:2] == b'PK':
-                    inner = zipfile.ZipFile(io.BytesIO(content))
-                    for iname in inner.namelist():
-                        with inner.open(iname) as member:
-                            ic = member.read(200).decode('utf-8', errors='replace')
-                        results['findings'].append(f'Nested {iname}: {ic[:100]}')
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            if zf.comment:
+                results['comment'] = zf.comment.decode('utf-8', errors='replace')[:200]
+                results['found'] = True
+                results['findings'].append(f'ZIP comment: {results["comment"][:60]}')
+            for name in zf.namelist():
+                if any(s in name.lower() for s in ['secret', 'hidden', 'steg', 'flag', 'inner.zip']):
+                    info = zf.getinfo(name)
+                    if info.file_size > 16 * 1024 * 1024:
+                        raise ValueError("ZIP member exceeds 16 MiB analysis limit")
+                    with zf.open(info) as member:
+                        content = member.read(16 * 1024 * 1024 + 1)
+                    if len(content) > 16 * 1024 * 1024:
+                        raise ValueError("ZIP member exceeds analysis limit")
+                    if content[:2] == b'PK':
+                        with zipfile.ZipFile(io.BytesIO(content)) as inner:
+                            for iname in inner.namelist():
+                                with inner.open(iname) as member:
+                                    ic = member.read(200).decode('utf-8', errors='replace')
+                                results['findings'].append(f'Nested {iname}: {ic[:100]}')
+                                results['found'] = True
+
+                    else:
+                        results['findings'].append(f'{name}: {content.decode("utf-8", errors="replace")[:100]}')
                         results['found'] = True
-                    inner.close()
-                else:
-                    results['findings'].append(f'{name}: {content.decode("utf-8", errors="replace")[:100]}')
-                    results['found'] = True
-        zf.close()
         eocd = data.rfind(b'PK\x05\x06')
         if eocd >= 0:
             eocd_size = 22 + struct.unpack('<H', data[eocd+20:eocd+22])[0]
