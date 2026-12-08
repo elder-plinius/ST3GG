@@ -116,3 +116,13 @@ NumPy's randomized traversal. Node tests exercise algorithms with a canvas test
 double; they do not validate a browser's pixel premultiplication/rendering.
 
 Regression command: `node --test tests/js/browser_core.test.cjs`.
+
+## Browser raw PNG reader
+
+Raw PNG interpretation validates signature, chunk boundaries, CRC, IHDR fields,
+palette/IDAT ordering, and IEND before interpreting pixels. Dimensions and
+inflated bytes are bounded to 64 MiB, scanline length must be exact, and filters
+must be 0–4. Palette, 16-bit, interlaced, and tRNS images return `null` for the
+native decoder path rather than returning incorrect raw pixels.
+
+Regression command: `node --test tests/js/browser_png.test.cjs`.

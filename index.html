@@ -5205,27 +5205,64 @@
          * Returns {width, height, pixels: Uint8Array} where pixels is RGBA interleaved.
          * This bypasses the canvas entirely, preserving exact pixel values.
          */
-        async function parsePngToPixels(pngBytes) {
-            if (!pngBytes || pngBytes.length < 8) return null;
-            if (pngBytes[0] !== 0x89 || pngBytes[1] !== 0x50) return null;
-
-            let pos = 8, width, height, bitDepth, colorType;
-            const idatChunks = [];
-
-            while (pos + 12 <= pngBytes.length) {
-                const len = (pngBytes[pos]<<24)|(pngBytes[pos+1]<<16)|(pngBytes[pos+2]<<8)|pngBytes[pos+3];
-                const type = String.fromCharCode(pngBytes[pos+4],pngBytes[pos+5],pngBytes[pos+6],pngBytes[pos+7]);
+        function readPngChunks(bytes) {
+            const signature = [137,80,78,71,13,10,26,10];
+            if (!bytes || signature.some((value, i) => bytes[i] !== value)) throw new Error('Invalid PNG signature');
+            const frames = [];
+            let pos = 8, seenIdat = false, endedIdat = false, seenPalette = false, color, depth;
+            while (pos < bytes.length) {
+                if (bytes.length - pos < 12) throw new Error('Truncated PNG chunk');
+                const view = new DataView(bytes.buffer, bytes.byteOffset + pos, bytes.length - pos);
+                const size = view.getUint32(0);
+                if (size > 0x7FFFFFFF || size > bytes.length - pos - 12) throw new Error('Invalid PNG chunk size');
+                const type = String.fromCharCode(...bytes.slice(pos+4, pos+8));
+                if (!/^[A-Za-z]{2}[A-Z][A-Za-z]$/.test(type)) throw new Error('Invalid PNG chunk type');
+                if (crc32(bytes.slice(pos+4, pos+8+size)) !== view.getUint32(8+size)) throw new Error('PNG CRC mismatch');
+                const data = bytes.slice(pos+8, pos+8+size);
+                if (!frames.length && type !== 'IHDR') throw new Error('PNG must begin with IHDR');
                 if (type === 'IHDR') {
-                    const d = pngBytes.slice(pos+8, pos+8+len);
-                    width = (d[0]<<24)|(d[1]<<16)|(d[2]<<8)|d[3];
-                    height = (d[4]<<24)|(d[5]<<16)|(d[6]<<8)|d[7];
-                    bitDepth = d[8]; colorType = d[9];
+                    if (frames.length || size !== 13) throw new Error('Invalid IHDR');
+                    const info = new DataView(data.buffer, data.byteOffset, data.byteLength);
+                    const width = info.getUint32(0), height = info.getUint32(4);
+                    depth = data[8]; color = data[9];
+                    const depths = {0:[1,2,4,8,16], 2:[8,16], 3:[1,2,4,8], 4:[8,16], 6:[8,16]};
+                    if (!width || !height || width > 0x7fffffff || height > 0x7fffffff ||
+                        !depths[color]?.includes(depth) || data[10] || data[11] || data[12] > 1) throw new Error('Invalid IHDR fields');
+                } else if (type === 'PLTE') {
+                    if (seenPalette || seenIdat || [0,4].includes(color) || !size || size % 3 || size > 768 ||
+                        (color === 3 && size / 3 > 2 ** depth)) throw new Error('Invalid PNG palette');
+                    seenPalette = true;
                 } else if (type === 'IDAT') {
-                    idatChunks.push(pngBytes.slice(pos+8, pos+8+len));
-                } else if (type === 'IEND') break;
-                pos += 12 + len;
+                    if (endedIdat || (color === 3 && !seenPalette)) throw new Error('Invalid IDAT ordering');
+                    seenIdat = true;
+                } else if (type === 'IEND') {
+                    if (size || !seenIdat) throw new Error('Invalid IEND');
+                } else if (type[0] === type[0].toUpperCase()) throw new Error('Unknown critical PNG chunk');
+                if (seenIdat && type !== 'IDAT') endedIdat = true;
+                frames.push({type, data, position: pos, length: size});
+                pos += size + 12;
+                if (type === 'IEND') return frames;
             }
-            if (!width || !height || !idatChunks.length || bitDepth !== 8) return null;
+            throw new Error('PNG IEND missing');
+        }
+
+        async function parsePngToPixels(pngBytes) {
+            let frames;
+            try { frames = readPngChunks(pngBytes); } catch { return null; }
+            const ihdr = frames[0].data;
+            const view = new DataView(ihdr.buffer, ihdr.byteOffset, ihdr.byteLength);
+            const width = view.getUint32(0), height = view.getUint32(4);
+            const bitDepth = ihdr[8], colorType = ihdr[9];
+            // Palette, 16-bit, interlaced and tRNS images require the native decoder.
+            if (bitDepth !== 8 || ![0, 2, 4, 6].includes(colorType) || ihdr[12] !== 0 ||
+                frames.some(frame => frame.type === 'tRNS')) return null;
+            const channels = {0: 1, 2: 3, 4: 2, 6: 4}[colorType];
+            const bpp = channels;
+            const stride = 1 + width * bpp;
+            const expectedRaw = height * stride;
+            if (!Number.isSafeInteger(expectedRaw) || expectedRaw > 64 * 1024 * 1024 ||
+                width * height * 4 > 64 * 1024 * 1024) return null;
+            const idatChunks = frames.filter(frame => frame.type === 'IDAT').map(frame => frame.data);
 
             // Concatenate IDAT data
             const totalLen = idatChunks.reduce((s,c) => s + c.length, 0);
@@ -5233,36 +5270,9 @@
             let off = 0;
             for (const c of idatChunks) { compressed.set(c, off); off += c.length; }
 
-            // Decompress zlib data. PNG IDAT uses zlib format (RFC 1950).
-            // DecompressionStream('deflate') handles zlib format in browsers.
             let raw;
-            try {
-                const ds = new DecompressionStream('deflate');
-                const writer = ds.writable.getWriter();
-                const reader = ds.readable.getReader();
-                writer.write(compressed);
-                writer.close();
-                const chunks = [];
-                while (true) {
-                    const {done, value} = await reader.read();
-                    if (done) break;
-                    chunks.push(value);
-                }
-                const totalRaw = chunks.reduce((s,c) => s + c.length, 0);
-                raw = new Uint8Array(totalRaw);
-                let rawOff = 0;
-                for (const c of chunks) { raw.set(c, rawOff); rawOff += c.length; }
-            } catch (e) {
-                // If 'deflate' fails, it might need raw inflate. Can't decompress.
-                return null;
-            }
-
-            // Determine bytes per pixel and apply PNG filters
-            const channels = colorType === 6 ? 4 : colorType === 2 ? 3 : colorType === 4 ? 2 : 1;
-            const bpp = channels; // bytes per pixel (at 8-bit depth)
-            const stride = 1 + width * bpp; // filter byte + row data
-
-            if (raw.length < height * stride) return null;
+            try { raw = await decompress(compressed, expectedRaw); } catch { return null; }
+            if (raw.length !== expectedRaw) return null;
 
             // Unfilter
             const unfiltered = new Uint8Array(width * height * bpp);
@@ -5294,7 +5304,7 @@
                             val = (cur + pr) & 0xFF;
                             break;
                         }
-                        default: val = cur;
+                        default: return null;
                     }
                     unfiltered[outStart + x] = val;
                 }
