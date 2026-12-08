@@ -158,3 +158,12 @@ explicit framework dependencies, without importing modules that start UI
 servers. They cover backend behavior, not GUI rendering or interaction.
 
 Regression command: `.venv/bin/python -m pytest tests/test_ui_invariants.py`.
+
+## Generated filenames
+
+Template names must exist, custom templates must be supplied, random fields
+contain 1–64 digits, extensions contain only a dot plus alphanumerics, and the
+result fits the 255-byte component limit. A requested extension cannot introduce
+a directory separator; huge random fields fail before allocating their output.
+
+Regression command: `.venv/bin/python -m pytest tests/test_filename_invariants.py`.

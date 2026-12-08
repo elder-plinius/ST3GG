@@ -93,6 +93,8 @@ def _generate_random(pattern: str) -> str:
     match = re.match(r'rand(\d+)', pattern)
     if match:
         length = int(match.group(1))
+        if not 1 <= length <= 64:
+            raise ValueError("Random filename fields must contain 1–64 digits")
         return ''.join(random.choices(string.digits, k=length))
     return pattern
 
@@ -115,6 +117,12 @@ def generate_injection_filename(
     Returns:
         Generated filename with injection prompt
     """
+    if template_name not in INJECTION_TEMPLATES:
+        raise ValueError(f"Unknown filename template: {template_name}")
+    if not re.fullmatch(r'\.[A-Za-z0-9]{1,10}', extension):
+        raise ValueError("Extension must be a dot and 1–10 alphanumeric characters")
+    if template_name == "custom" and not custom_template:
+        raise ValueError("Custom filename template is required")
     if template_name == "custom" and custom_template:
         template_str = custom_template
     else:
@@ -139,6 +147,9 @@ def generate_injection_filename(
     result = re.sub(r'[^\w\-_.]', '_', result)
     if not result.endswith(extension):
         result += extension
+
+    if result in (extension, '.' + extension) or len(result.encode('utf-8')) > 255:
+        raise ValueError("Filename must have a name and fit in 255 UTF-8 bytes")
 
     return result
 
