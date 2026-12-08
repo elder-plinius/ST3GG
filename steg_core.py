@@ -45,6 +45,10 @@ class EncodingStrategy(Enum):
 
 # ============== CONFIGURATION ==============
 
+def _integer_range(value, minimum, maximum, name):
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise ValueError(f"{name} must be an integer in [{minimum}, {maximum}]")
+
 @dataclass
 class StegConfig:
     """Configuration for steganography operations"""
@@ -54,6 +58,26 @@ class StegConfig:
     use_compression: bool = True
     strategy: EncodingStrategy = EncodingStrategy.INTERLEAVED
     seed: Optional[int] = None  # For randomized strategy
+
+    def __post_init__(self):
+        self.validate()
+
+    def validate(self):
+        """Reject configurations that cannot be represented losslessly on disk."""
+        if not self.channels or any(not isinstance(c, Channel) for c in self.channels):
+            raise ValueError("channels must contain Channel values")
+        if len(set(self.channels)) != len(self.channels):
+            raise ValueError("channels must be unique")
+        if list(self.channels) != sorted(self.channels):
+            raise ValueError("channels must be in R, G, B, A order")
+        _integer_range(self.bits_per_channel, 1, 8, "bits_per_channel")
+        _integer_range(self.bit_offset, 0, 8 - self.bits_per_channel, "bit_offset")
+        if type(self.use_compression) is not bool:
+            raise ValueError("use_compression must be a boolean")
+        if not isinstance(self.strategy, EncodingStrategy):
+            raise ValueError("strategy must be an EncodingStrategy")
+        if self.seed is not None:
+            _integer_range(self.seed, 0, 0xFFFFFFFF, "seed")
 
     @property
     def bits_per_pixel(self) -> int:
@@ -65,6 +89,7 @@ class StegConfig:
 
     def to_bytes(self) -> bytes:
         """Serialize config to bytes for header"""
+        self.validate()
         flags = 0
         flags |= (1 << 0) if self.use_compression else 0
         flags |= (self.strategy.value == "interleaved") << 1
@@ -85,7 +110,14 @@ class StegConfig:
     @classmethod
     def from_bytes(cls, data: bytes) -> 'StegConfig':
         """Deserialize config from bytes"""
+        if len(data) != 8:
+            raise ValueError("Config must be exactly 8 bytes")
         channel_mask, bits_per_ch, bit_offset, flags, seed = struct.unpack('>BBBB I', data)
+        if not 1 <= channel_mask <= 15:
+            raise ValueError("Invalid channel mask")
+        strategy_flags = flags & 14
+        if flags & ~15 or strategy_flags not in (0, 2, 4, 8):
+            raise ValueError("Invalid config flags")
 
         channels = [Channel(i) for i in range(4) if channel_mask & (1 << i)]
         use_compression = bool(flags & 1)
@@ -105,7 +137,7 @@ class StegConfig:
             bit_offset=bit_offset,
             use_compression=use_compression,
             strategy=strategy,
-            seed=seed if seed else None
+            seed=seed
         )
 
 
@@ -131,7 +163,9 @@ CHANNEL_PRESETS = {
 
 def get_channel_preset(name: str) -> List[Channel]:
     """Get channel list from preset name"""
-    return CHANNEL_PRESETS.get(name.upper(), [Channel.R, Channel.G, Channel.B])
+    if not isinstance(name, str) or name.upper() not in CHANNEL_PRESETS:
+        raise ValueError(f"Unknown channel preset: {name!r}")
+    return list(CHANNEL_PRESETS[name.upper()])
 
 
 def derive_magic(password: str) -> bytes:
@@ -342,6 +376,7 @@ def _generate_pixel_indices(
 
 def calculate_capacity(image: Image.Image, config: StegConfig) -> Dict[str, Any]:
     """Calculate steganographic capacity of an image"""
+    config.validate()
     width, height = image.size
     total_pixels = width * height
 
@@ -351,7 +386,7 @@ def calculate_capacity(image: Image.Image, config: StegConfig) -> Dict[str, Any]
 
     # Account for header
     header_bits = HEADER_SIZE * 8
-    usable_bits = total_bits - header_bits
+    usable_bits = max(0, total_bits - header_bits)
     usable_bytes = usable_bits // 8
 
     return {
@@ -401,6 +436,7 @@ def encode(
     Returns:
         Modified PIL Image with embedded data
     """
+    config.validate()
     # Convert to RGBA numpy array
     img = image.convert("RGBA")
     pixels = np.array(img, dtype=np.uint8)
@@ -686,6 +722,7 @@ def _extract_bit_units(
     Returns:
         Array of extracted bit values
     """
+    config.validate()
     channel_indices = config.channel_indices
     num_channels = len(channel_indices)
     bits_per_ch = config.bits_per_channel
@@ -800,12 +837,14 @@ def create_config(
         'randomized': EncodingStrategy.RANDOMIZED,
     }
 
+    if not isinstance(strategy, str) or strategy.lower() not in strategy_map:
+        raise ValueError(f"Unknown encoding strategy: {strategy!r}")
     return StegConfig(
         channels=get_channel_preset(channels),
-        bits_per_channel=max(1, min(8, bits)),
-        bit_offset=max(0, min(7, bit_offset)),
+        bits_per_channel=bits,
+        bit_offset=bit_offset,
         use_compression=compress,
-        strategy=strategy_map.get(strategy.lower(), EncodingStrategy.INTERLEAVED),
+        strategy=strategy_map[strategy.lower()],
         seed=seed
     )
 
