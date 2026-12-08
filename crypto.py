@@ -4,6 +4,7 @@ AES encryption for steganographic payloads
 """
 
 import os
+import sys
 import hashlib
 import secrets
 from typing import Tuple, Optional
@@ -17,7 +18,7 @@ try:
     # bindings crash with a pyo3 panic that Python can't catch.
     import subprocess as _sp
     _probe = _sp.run(
-        ['python3', '-c', 'from cryptography.exceptions import InvalidSignature'],
+        [sys.executable, '-c', 'from cryptography.exceptions import InvalidSignature'],
         capture_output=True, timeout=5
     )
     if _probe.returncode == 0:
@@ -38,6 +39,37 @@ class EncryptedPayload:
     method: str  # 'aes-256-cbc', 'aes-256-gcm', 'xor'
 
 
+def _validate_password(password):
+    if not isinstance(password, str) or not password:
+        raise ValueError("password must be a nonempty string")
+
+
+def _validate_plaintext(data, password):
+    _validate_password(password)
+    if not isinstance(data, bytes):
+        raise ValueError("plaintext must be bytes")
+
+
+def _validate_payload(payload, expected_method=None):
+    if payload.method not in ('aes-256-cbc', 'aes-256-gcm', 'xor'):
+        raise ValueError("Unknown encryption method")
+    if expected_method is not None and payload.method != expected_method:
+        raise ValueError("Payload method does not match decryptor")
+    for name in ('salt', 'iv', 'ciphertext'):
+        if not isinstance(getattr(payload, name), bytes):
+            raise ValueError(f"{name} must be bytes")
+    if len(payload.salt) != 16:
+        raise ValueError("salt must be exactly 16 bytes")
+    if payload.method == 'aes-256-cbc':
+        if len(payload.iv) != 16 or not payload.ciphertext or len(payload.ciphertext) % 16:
+            raise ValueError("CBC requires a 16-byte IV and complete padded blocks")
+    elif payload.method == 'aes-256-gcm':
+        if len(payload.iv) != 12 or len(payload.ciphertext) < 16:
+            raise ValueError("GCM requires a 12-byte IV and a 16-byte authentication tag")
+    elif payload.iv or len(payload.ciphertext) > 65536:
+        raise ValueError("Legacy XOR requires no IV and at most 65536 ciphertext bytes")
+
+
 def derive_key(password: str, salt: bytes, key_length: int = 32) -> bytes:
     """
     Derive encryption key from password using PBKDF2
@@ -50,6 +82,11 @@ def derive_key(password: str, salt: bytes, key_length: int = 32) -> bytes:
     Returns:
         Derived key bytes
     """
+    _validate_password(password)
+    if type(key_length) is not int or not 1 <= key_length <= 65536:
+        raise ValueError("key_length must be an integer in [1, 65536]")
+    if not isinstance(salt, bytes) or len(salt) != 16:
+        raise ValueError("salt must be exactly 16 bytes")
     return hashlib.pbkdf2_hmac(
         'sha256',
         password.encode('utf-8'),
@@ -82,6 +119,7 @@ def encrypt_aes_cbc(data: bytes, password: str) -> EncryptedPayload:
     Returns:
         EncryptedPayload with ciphertext, IV, and salt
     """
+    _validate_plaintext(data, password)
     if not HAS_CRYPTO:
         raise RuntimeError("cryptography library not installed. Install with: pip install cryptography")
 
@@ -117,6 +155,8 @@ def decrypt_aes_cbc(payload: EncryptedPayload, password: str) -> bytes:
     Returns:
         Decrypted plaintext bytes
     """
+    _validate_password(password)
+    _validate_payload(payload, expected_method='aes-256-cbc')
     if not HAS_CRYPTO:
         raise RuntimeError("cryptography library not installed. Install with: pip install cryptography")
 
@@ -145,6 +185,7 @@ def encrypt_aes_gcm(data: bytes, password: str) -> EncryptedPayload:
     Returns:
         EncryptedPayload with ciphertext (includes auth tag), IV, and salt
     """
+    _validate_plaintext(data, password)
     if not HAS_CRYPTO:
         raise RuntimeError("cryptography library not installed. Install with: pip install cryptography")
 
@@ -178,6 +219,8 @@ def decrypt_aes_gcm(payload: EncryptedPayload, password: str) -> bytes:
     Returns:
         Decrypted plaintext bytes
     """
+    _validate_password(password)
+    _validate_payload(payload, expected_method='aes-256-gcm')
     if not HAS_CRYPTO:
         raise RuntimeError("cryptography library not installed. Install with: pip install cryptography")
 
@@ -208,8 +251,11 @@ def encrypt_xor(data: bytes, password: str) -> EncryptedPayload:
     Returns:
         EncryptedPayload with XOR'd ciphertext
     """
+    _validate_plaintext(data, password)
+    if len(data) > 65536:
+        raise ValueError("Legacy XOR supports at most 65536 bytes")
     salt = generate_salt()
-    key = derive_key(password, salt, key_length=len(data))
+    key = derive_key(password, salt, key_length=max(1, len(data)))
 
     # Extend key to match data length using key derivation
     extended_key = b''
@@ -240,7 +286,9 @@ def decrypt_xor(payload: EncryptedPayload, password: str) -> bytes:
     Returns:
         Decrypted plaintext bytes
     """
-    key = derive_key(password, payload.salt, key_length=len(payload.ciphertext))
+    _validate_password(password)
+    _validate_payload(payload, expected_method='xor')
+    key = derive_key(password, payload.salt, key_length=max(1, len(payload.ciphertext)))
 
     # Extend key to match data length
     extended_key = b''
@@ -268,8 +316,11 @@ def encrypt(data: bytes, password: str, method: str = 'auto') -> bytes:
     Returns:
         Packed encrypted payload (can be embedded directly)
     """
+    _validate_plaintext(data, password)
     if method == 'auto':
-        method = 'aes-gcm' if HAS_CRYPTO else 'xor'
+        if not HAS_CRYPTO:
+            raise RuntimeError("Automatic encryption requires cryptography; select xor explicitly for obfuscation")
+        method = 'aes-gcm'
 
     if method == 'aes-cbc':
         payload = encrypt_aes_cbc(data, password)
@@ -313,8 +364,9 @@ def pack_payload(payload: EncryptedPayload) -> bytes:
     Format:
     [1 byte: method ID][1 byte: salt len][salt][1 byte: iv len][iv][ciphertext]
     """
+    _validate_payload(payload)
     method_ids = {'aes-256-cbc': 1, 'aes-256-gcm': 2, 'xor': 3}
-    method_id = method_ids.get(payload.method, 0)
+    method_id = method_ids[payload.method]
 
     packed = bytes([method_id])
     packed += bytes([len(payload.salt)]) + payload.salt
@@ -336,29 +388,39 @@ def unpack_payload(data: bytes) -> EncryptedPayload:
     """
     method_names = {1: 'aes-256-cbc', 2: 'aes-256-gcm', 3: 'xor'}
 
+    if not isinstance(data, bytes) or len(data) < 3:
+        raise ValueError("Truncated encrypted payload header")
     idx = 0
     method_id = data[idx]
-    method = method_names.get(method_id, 'unknown')
+    if method_id not in method_names:
+        raise ValueError("Unknown encryption method ID")
+    method = method_names[method_id]
     idx += 1
 
     salt_len = data[idx]
     idx += 1
+    if idx + salt_len >= len(data):
+        raise ValueError("Truncated salt or missing IV length")
     salt = data[idx:idx + salt_len]
     idx += salt_len
 
     iv_len = data[idx]
     idx += 1
+    if idx + iv_len > len(data):
+        raise ValueError("Truncated IV")
     iv = data[idx:idx + iv_len]
     idx += iv_len
 
     ciphertext = data[idx:]
 
-    return EncryptedPayload(
+    payload = EncryptedPayload(
         ciphertext=ciphertext,
         iv=iv,
         salt=salt,
         method=method
     )
+    _validate_payload(payload)
+    return payload
 
 
 def get_available_methods() -> list:
@@ -374,5 +436,5 @@ def crypto_status() -> dict:
     return {
         "cryptography_available": HAS_CRYPTO,
         "available_methods": get_available_methods(),
-        "recommended": 'aes-gcm' if HAS_CRYPTO else 'xor'
+        "recommended": 'aes-gcm' if HAS_CRYPTO else None
     }
