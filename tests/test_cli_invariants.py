@@ -109,3 +109,8 @@ def test_generated_filename_count_is_bounded(monkeypatch, capsys, count):
 def test_documented_and_legacy_typer_commands_exist():
     for name in ('encode', 'decode', 'info', 'encode-cmd', 'decode-cmd', 'info-cmd'):
         assert CliRunner().invoke(cli.app, [name, '--help']).exit_code == 0
+
+
+def test_analysis_tool_failure_sets_nonzero_exit(carrier, monkeypatch, capsys):
+    status, result = run_agent(monkeypatch, capsys, 'analysis-tool', carrier, 'unknown_action')
+    assert status == 1 and not result['success']

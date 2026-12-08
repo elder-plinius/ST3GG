@@ -266,6 +266,8 @@ def hex_dump(data: bytes, offset: int = 0, length: int = 256) -> str:
 
 def extract_bit_plane(data: bytes, bit: int) -> bytes:
     """Extract specific bit plane from data"""
+    if type(bit) is not int or not 0 <= bit <= 7:
+        raise ValueError("bit must be an integer in [0, 7]")
     if not HAS_NUMPY:
         # Fallback without numpy
         result = bytearray()
@@ -302,6 +304,8 @@ def analyze_bit_planes(data: bytes) -> Dict[str, Any]:
 
 def extract_lsb(data: bytes, bits: int = 1, channels: str = "RGB") -> bytes:
     """Extract LSB data from raw pixel bytes"""
+    if type(bits) is not int or not 1 <= bits <= 8:
+        raise ValueError("bits must be an integer in [1, 8]")
     if not data:
         return b''
 
@@ -625,9 +629,10 @@ class AnalysisToolRegistry:
                 return result
             elif isinstance(result, dict):
                 return AnalysisResult(
-                    success=True,
+                    success=not bool(result.get('error')) and result.get('valid') is not False,
                     action=action,
                     file_type=kwargs.get('file_type', 'unknown'),
+                    error=result.get('error'),
                     data=result,
                     suspicious=result.get('found', False) or result.get('suspicious', False)
                 )
@@ -848,25 +853,11 @@ def png_detect_appended_data(data: bytes) -> Dict[str, Any]:
     if not data.startswith(PNG_MAGIC):
         return {'found': False, 'error': 'Not a valid PNG file'}
 
-    # Parse through PNG chunks to find actual IEND position
-    pos = 8  # Skip magic
-    iend_end_pos = None
-
-    while pos + 8 <= len(data):
-        chunk_length = struct.unpack('>I', data[pos:pos+4])[0]
-        chunk_type = data[pos+4:pos+8]
-
-        # Chunk end = pos + 4 (length) + 4 (type) + chunk_length + 4 (CRC)
-        chunk_end_pos = pos + 12 + chunk_length
-
-        if chunk_type == b'IEND':
-            iend_end_pos = chunk_end_pos
-            break
-
-        pos = chunk_end_pos
-
-    if iend_end_pos is None:
-        return {'found': False, 'error': 'No IEND chunk found'}
+    try:
+        iend = parse_png_chunks(data)[-1]
+    except ValueError as exc:
+        return {'found': False, 'error': str(exc)}
+    iend_end_pos = iend['position'] + 12
 
     if iend_end_pos >= len(data):
         return {'found': False, 'appended_size': 0}
@@ -1666,21 +1657,27 @@ def png_filter_analysis(data: bytes) -> Dict[str, Any]:
     if not ihdr_data:
         return {'error': 'No IHDR chunk found'}
 
-    try:
-        decompressed = zlib.decompress(idat_data)
-    except:
-        return {'error': 'Failed to decompress IDAT'}
-
-    # Calculate bytes per row
     width = ihdr_data['width']
     height = ihdr_data['height']
     bit_depth = ihdr_data['bit_depth']
     color_type = ihdr_data['color_type']
-
-    # Samples per pixel based on color type
-    samples = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(color_type, 3)
-    bytes_per_pixel = max(1, (samples * bit_depth) // 8)
-    row_bytes = 1 + width * bytes_per_pixel  # +1 for filter byte
+    if ihdr_data['interlace']:
+        return {'error': 'Interlaced PNG filter analysis is unsupported', 'found': False}
+    samples = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color_type]
+    row_bytes = 1 + (width * samples * bit_depth + 7) // 8
+    expected = height * row_bytes
+    if expected > 64 * 1024 * 1024:
+        return {'error': 'PNG scanlines exceed 64 MiB analysis limit', 'found': False}
+    try:
+        inflater = zlib.decompressobj()
+        decompressed = inflater.decompress(idat_data, expected + 1)
+        if (len(decompressed) != expected or not inflater.eof
+                or inflater.unused_data or inflater.unconsumed_tail):
+            raise ValueError('Invalid PNG scanline length or compressed stream')
+        if any(decompressed[row * row_bytes] > 4 for row in range(height)):
+            raise ValueError('Invalid PNG scanline filter')
+    except (ValueError, zlib.error) as exc:
+        return {'error': str(exc), 'found': False}
 
     # Extract filter bytes
     filter_bytes = []
@@ -2292,11 +2289,18 @@ def zip_decode(data: bytes) -> Dict[str, Any]:
             results['findings'].append(f'ZIP comment: {results["comment"][:60]}')
         for name in zf.namelist():
             if any(s in name.lower() for s in ['secret', 'hidden', 'steg', 'flag', 'inner.zip']):
-                content = zf.read(name)
+                info = zf.getinfo(name)
+                if info.file_size > 16 * 1024 * 1024:
+                    raise ValueError("ZIP member exceeds 16 MiB analysis limit")
+                with zf.open(info) as member:
+                    content = member.read(16 * 1024 * 1024 + 1)
+                if len(content) > 16 * 1024 * 1024:
+                    raise ValueError("ZIP member exceeds analysis limit")
                 if content[:2] == b'PK':
                     inner = zipfile.ZipFile(io.BytesIO(content))
                     for iname in inner.namelist():
-                        ic = inner.read(iname).decode('utf-8', errors='replace')
+                        with inner.open(iname) as member:
+                            ic = member.read(200).decode('utf-8', errors='replace')
                         results['findings'].append(f'Nested {iname}: {ic[:100]}')
                         results['found'] = True
                     inner.close()
@@ -2346,21 +2350,38 @@ def gzip_decode(data: bytes) -> Dict[str, Any]:
     if len(data) < 10 or data[:2] != b'\x1f\x8b':
         return results
     flags = data[3]
+    if data[2] != 8 or flags & 0xe0:
+        return {**results, 'error': 'Invalid GZip method or reserved flags'}
     pos = 10
-    if flags & 0x04 and pos + 2 <= len(data):
-        xlen = struct.unpack('<H', data[pos:pos+2])[0]
-        pos += 2
-        extra = data[pos:pos+xlen]
-        results['findings'].append(f'FEXTRA ({xlen}b): {extra.decode("utf-8", errors="replace")[:60]}')
-        results['found'] = True
-        pos += xlen
-    if flags & 0x08:
-        end = data.index(0, pos); pos = end + 1
-    if flags & 0x10:
-        end = data.index(0, pos)
-        comment = data[pos:end].decode('utf-8', errors='replace')
-        results['findings'].append(f'FCOMMENT: {comment[:60]}')
-        results['found'] = True
+    try:
+        if flags & 0x04:
+            if pos + 2 > len(data):
+                raise ValueError('Truncated GZip extra length')
+            xlen = struct.unpack_from('<H', data, pos)[0]
+            pos += 2
+            if xlen > len(data) - pos:
+                raise ValueError('Truncated GZip extra field')
+            extra = data[pos:pos+xlen]
+            results['findings'].append(f'FEXTRA ({xlen}b): {extra.decode("utf-8", errors="replace")[:60]}')
+            results['found'] = True
+            pos += xlen
+        for flag, name in ((0x08, 'FNAME'), (0x10, 'FCOMMENT')):
+            if flags & flag:
+                end = data.find(b'\x00', pos)
+                if end < 0:
+                    raise ValueError(f'Unterminated GZip {name}')
+                if flag == 0x10:
+                    comment = data[pos:end].decode('utf-8', errors='replace')
+                    results['findings'].append(f'FCOMMENT: {comment[:60]}')
+                    results['found'] = True
+                pos = end + 1
+        if flags & 0x02:
+            if pos + 2 > len(data):
+                raise ValueError('Truncated GZip header CRC')
+            if struct.unpack_from('<H', data, pos)[0] != zlib.crc32(data[:pos]) & 0xffff:
+                raise ValueError('GZip header CRC mismatch')
+    except ValueError as exc:
+        return {'found': False, 'findings': [], 'error': str(exc)}
     results['suspicious'] = results['found']
     return results
 
@@ -2370,20 +2391,28 @@ def sqlite_decode(data: bytes) -> Dict[str, Any]:
     import sqlite3, tempfile, os
     results = {'found': False, 'findings': []}
     try:
-        tmp = tempfile.NamedTemporaryFile(delete=False, suffix='.db')
-        tmp.write(data); tmp.close()
-        conn = sqlite3.connect(tmp.name)
-        c = conn.cursor()
-        c.execute("SELECT name FROM sqlite_master WHERE type='table'")
-        tables = [r[0] for r in c.fetchall()]
-        results['tables'] = tables
-        for table in tables:
-            if any(s in table.lower() for s in ['steg', 'hidden', 'secret', 'payload', '_steg']):
-                c.execute(f'SELECT * FROM "{table}" LIMIT 10')
-                for row in c.fetchall():
-                    results['findings'].append(f'{table}: {" | ".join(str(v)[:80] for v in row)[:150]}')
-                    results['found'] = True
-        conn.close(); os.unlink(tmp.name)
+        # TemporaryDirectory cleans up on malformed databases and query errors too.
+        with tempfile.TemporaryDirectory(prefix='st3gg-sqlite-') as directory:
+            from pathlib import Path
+            path = Path(directory) / 'analysis.db'
+            path.write_bytes(data)
+            conn = sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)
+            try:
+                if hasattr(conn, 'setlimit'):
+                    conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 1024 * 1024)
+                c = conn.cursor()
+                c.execute("SELECT name FROM sqlite_master WHERE type='table'")
+                tables = [r[0] for r in c.fetchall()]
+                results['tables'] = tables
+                for table in tables:
+                    if any(s in table.lower() for s in ['steg', 'hidden', 'secret', 'payload', '_steg']):
+                        identifier = table.replace('"', '""')
+                        c.execute(f'SELECT * FROM "{identifier}" LIMIT 10')
+                        for row in c.fetchall():
+                            results['findings'].append(f'{table}: {" | ".join(str(v)[:80] for v in row)[:150]}')
+                            results['found'] = True
+            finally:
+                conn.close()
     except Exception as e:
         results['error'] = str(e)
     results['suspicious'] = results['found']

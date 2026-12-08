@@ -126,3 +126,18 @@ must be 0–4. Palette, 16-bit, interlaced, and tRNS images return `null` for th
 native decoder path rather than returning incorrect raw pixels.
 
 Regression command: `node --test tests/js/browser_png.test.cjs`.
+
+## Analysis results and parser limits
+
+Tool-reported errors/invalid files cannot become successful registry results or
+zero-exit CLI operations. Bit-plane indices and LSB widths are bounded. GZip
+optional fields must fit, terminate, and use valid flags/method/header CRC. SQLite
+analysis opens a temporary database read-only, quotes identifiers, bounds cell
+size when supported, and closes/removes temporary resources on failures. ZIP
+member reads are capped at 16 MiB and nested text previews are streamed.
+
+PNG appended-data detection requires a real structurally valid IEND. Filter
+analysis uses packed scanline widths (including 1/2/4-bit images), rejects Adam7,
+bounds inflation to the exact scanline size and 64 MiB, and validates filters.
+
+Regression command: `.venv/bin/python -m pytest tests/test_analysis_invariants.py tests/test_cli_invariants.py`.

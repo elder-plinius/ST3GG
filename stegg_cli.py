@@ -308,6 +308,8 @@ def cmd_analysis_tool(args):
     result = execute_action(args.action, p.read_bytes())
     if hasattr(result, "to_dict"):
         _out(result.to_dict())
+        if not result.success:
+            sys.exit(1)
     else:
         _out({"result": str(result)})
 
