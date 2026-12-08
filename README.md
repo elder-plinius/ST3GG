@@ -580,3 +580,8 @@ node --test tests/js/*.test.cjs
 The pinned verification environment requires Python 3.11+ and Node 22+.
 Generated-input and mutation checks exercise the real implementation; they are
 not a formal proof of all possible inputs or of the entire application.
+
+An [independent adversarial verification layer](docs/adversarial-verification.md)
+runs after the end-to-end/regression CI matrix and before mutation verification.
+It adds direct API/CLI attacks and nested browser storage tests, including PVD
+replacement followed by export, rather than only repeating codec round trips.

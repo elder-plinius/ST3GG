@@ -194,3 +194,10 @@ steganography detection accuracy, third-party F5/JPEG internals, external model
 services, complete media specifications, and actual GUI rendering are not proven
 by these checks. Python 3.9/3.10 runtime compatibility is not covered by the
 pinned Python 3.11+ verification environment.
+
+The [independent adversarial layer](adversarial-verification.md) runs only after
+the existing end-to-end/regression CI matrix passes. It covers public analysis
+validation bypasses, actual CLI schema consumption, nested PNG transparency,
+prepared nested capacity, stale pixel caches after PVD replacement, invalid nested
+arguments, and one-readback-per-header-search performance. Its independently
+written cases supplement the generated and mutation checks.

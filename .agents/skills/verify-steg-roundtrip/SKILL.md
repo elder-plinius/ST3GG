@@ -87,3 +87,17 @@ that the checks still describe the code at that commit.
 Use `/maintain-formal-verification-skill` when later changes have not rechecked
 this coverage. If that skill is unavailable, follow this maintenance procedure
 and preserve the concrete failing example.
+
+## Independent post-end-to-end checks
+
+After the existing round-trip/end-to-end suite, also run the independent layer:
+
+```sh
+.venv/bin/python -m pytest -q tests/adversarial
+node --test tests/js/adversarial_*.test.cjs
+```
+
+See `docs/adversarial-verification.md` for its findings and boundaries. CI orders
+this layer after the existing regression matrix with `needs: invariants` and
+then runs the mutation check. This additional evidence does not expand the
+formal scope claim or turn generated testing into a proof.
