@@ -25,3 +25,24 @@ requires exactly one complete stream with no trailing data. Length and stream
 checks apply even when CRC verification is disabled.
 
 Regression command: `.venv/bin/python -m pytest tests/test_header_invariants.py`.
+
+## Recoverable layout
+
+Sequential/interleaved writers retain the existing v3 byte layout. Spread and
+randomized writers use v4: a header is interleaved in the first
+`ceil(256 / bits_per_pixel)` pixels, and the payload alone uses the selected
+strategy in the remaining pixels. Header and payload each pad their final unit
+on the right with zero bits. Capacity includes the rounded bootstrap reservation.
+The 32-byte header fields otherwise retain the v3 layout: config occupies bytes
+5–12 (including seed at 9–12), reserved bytes are 13–15 and 28–31. Historical
+v3 spread/randomized files used a length-dependent header traversal and are not
+reliably discoverable; this change does not claim to recover those files.
+
+Auto detection searches all 15 channel masks, all valid widths/offsets, and both
+v3 traversals; it checks stored parameters against the traversal that found them.
+The complete stored configuration is retained during decode. Randomized seed 0
+is meaningful, and an omitted seed is stored as 42. Password-derived header magic
+is supported by `encode`, `decode`, and `detect_encoding` (header concealment is
+separate from payload encryption). Unknown versions remain rejected.
+
+Regression command: `.venv/bin/python -m pytest tests/test_roundtrip_invariants.py`.
