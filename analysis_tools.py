@@ -931,6 +931,12 @@ def png_extract_lsb(data: bytes, bits: int = 1, channels: str = "RGB") -> Dict[s
         return {'error': 'PIL not available', 'found': False}
 
     try:
+        if type(bits) is not int or not 1 <= bits <= 8:
+            raise ValueError("bits must be an integer in [1, 8]")
+        if (not isinstance(channels, str) or not channels
+                or any(channel not in 'RGBA' for channel in channels.upper())
+                or len(set(channels.upper())) != len(channels)):
+            raise ValueError("channels must be a nonempty unique selection from RGBA")
         img = Image.open(io.BytesIO(data))
 
         # Convert to RGBA for consistent processing

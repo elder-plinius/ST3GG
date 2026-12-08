@@ -96,6 +96,8 @@ requested encryption/decryption operation cannot be skipped when its module is
 unavailable. Seed zero survives CLI parsing. JSON metadata requires an object of
 string values, filename generation counts are bounded to 1–1000, and reported
 PNG text chunk types match the bytes written.
+The `analyze` command reads the actual core result schema, including the
+channel-level chi-square indicator, in both normal and full modes.
 
 Regression command: `.venv/bin/python -m pytest tests/test_cli_invariants.py`.
 
@@ -139,6 +141,9 @@ member reads are capped at 16 MiB and nested text previews are streamed.
 PNG appended-data detection requires a real structurally valid IEND. Filter
 analysis uses packed scanline widths (including 1/2/4-bit images), rejects Adam7,
 bounds inflation to the exact scanline size and 64 MiB, and validates filters.
+The format-specific `png_extract_lsb` entry point independently validates integer
+width 1–8 and nonempty, unique RGBA channel selections before processing pixels.
+Raw channel orders such as BGR remain available; no serialized mask is involved.
 
 Regression command: `.venv/bin/python -m pytest tests/test_analysis_invariants.py tests/test_cli_invariants.py`.
 
