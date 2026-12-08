@@ -116,11 +116,14 @@ def test_archive_readers_close_and_preserve_plain_and_nested_findings(monkeypatc
     closed = []
     original = zipfile.ZipFile.close
     def close(self):
-        closed.append(self)
-        return original(self)
+        result = original(self)
+        # Do not retain self: ZipFile.__del__ also calls close, and retaining
+        # an object during finalization resurrects it on older Python runtimes.
+        closed.append(self.fp is None)
+        return result
     monkeypatch.setattr(zipfile.ZipFile, 'close', close)
     result = zip_decode(data.getvalue())
     assert 'error' not in result
     assert any('plain payload' in finding for finding in result['findings'])
     assert any('nested payload' in finding for finding in result['findings'])
-    assert len(closed) >= 2 and all(archive.fp is None for archive in closed)
+    assert len(closed) >= 2 and all(closed)

@@ -51,3 +51,9 @@ node --test tests/js/adversarial_*.test.cjs
 regression in a single combined run. The standalone `test_examples.py` suite has
 one known heuristic failure reproduced on the original revision; it is not
 claimed to pass and its expectation has not been weakened.
+
+The Python 3.11 CI run also exposed a test-observer lifetime bug: retaining
+`ZipFile` instances from a patched `close()` could resurrect them during
+`__del__`. Cleanup verification records closed-state booleans instead of archive
+objects, preserving the resource assertion without changing object lifetimes.
+The verification matrix keeps Python 3.11 coverage to guard this portability gap.
