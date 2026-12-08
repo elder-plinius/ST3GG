@@ -206,12 +206,22 @@ class StegHeader:
     original_length: int = 0
     crc32: int = 0
 
+    def validate(self):
+        if self.version != FORMAT_VERSION:
+            raise ValueError(f"Unsupported version: {self.version}")
+        self.config.validate()
+        for name in ("payload_length", "original_length", "crc32"):
+            _integer_range(getattr(self, name), 0, 0xFFFFFFFF, name)
+        if not self.config.use_compression and self.payload_length != self.original_length:
+            raise ValueError("Uncompressed payload and original lengths must match")
+
     def to_bytes(self, password: Optional[str] = None) -> bytes:
         """Serialize header to 32 bytes.
 
         If password is provided, the magic bytes are derived from the password
         using HMAC-SHA256, making the header undetectable without the password.
         """
+        self.validate()
         config_bytes = self.config.to_bytes()
 
         header = bytearray(HEADER_SIZE)
@@ -240,21 +250,25 @@ class StegHeader:
             raise ValueError(f"Invalid magic bytes: {magic!r} != {expected!r}")
 
         version = data[4]
-        if version > FORMAT_VERSION:
-            raise ValueError(f"Unsupported version: {version} > {FORMAT_VERSION}")
+        if version != FORMAT_VERSION:
+            raise ValueError(f"Unsupported version: {version}")
+        if any(data[13:16]) or any(data[28:32]):
+            raise ValueError("Nonzero reserved header bytes")
 
         config = StegConfig.from_bytes(data[5:13])
         payload_length = struct.unpack('>I', data[16:20])[0]
         original_length = struct.unpack('>I', data[20:24])[0]
         crc32 = struct.unpack('>I', data[24:28])[0]
 
-        return cls(
+        header = cls(
             version=version,
             config=config,
             payload_length=payload_length,
             original_length=original_length,
             crc32=crc32
         )
+        header.validate()
+        return header
 
 
 # ============== BIT MANIPULATION (Vectorized) ==============
@@ -276,6 +290,7 @@ def _bytes_to_bits_array(data: bytes, bits_per_unit: int = 1) -> np.ndarray:
     Returns:
         numpy array of uint8 values, each containing bits_per_unit bits
     """
+    _integer_range(bits_per_unit, 1, 8, "bits_per_unit")
     # Convert to bit array
     byte_array = np.frombuffer(data, dtype=np.uint8)
     # Unpack each byte into 8 bits
@@ -309,6 +324,13 @@ def _bits_array_to_bytes(bits: np.ndarray, bits_per_unit: int = 1, total_bits: i
     Returns:
         Reconstructed bytes
     """
+    _integer_range(bits_per_unit, 1, 8, "bits_per_unit")
+    if bits.ndim != 1 or not np.issubdtype(bits.dtype, np.integer):
+        raise ValueError("bit units must be a one-dimensional integer array")
+    if np.any(bits < 0) or np.any(bits >= 1 << bits_per_unit):
+        raise ValueError("bit unit exceeds its declared width")
+    if total_bits is not None:
+        _integer_range(total_bits, 0, len(bits) * bits_per_unit, "total_bits")
     if bits_per_unit == 1:
         bit_array = bits
     else:
@@ -351,6 +373,12 @@ def _generate_pixel_indices(
     Returns:
         Array of pixel indices to use
     """
+    _integer_range(num_pixels, 0, 0xFFFFFFFF, "num_pixels")
+    _integer_range(num_needed, 0, num_pixels, "num_needed")
+    if not isinstance(strategy, EncodingStrategy):
+        raise ValueError("Unknown encoding strategy")
+    if num_needed == 0:
+        return np.empty(0, dtype=np.uint32)
     if num_needed > num_pixels:
         raise ValueError(f"Not enough pixels: need {num_needed}, have {num_pixels}")
 
@@ -583,7 +611,8 @@ def encode(
 def decode(
     image: Image.Image,
     config: Optional[StegConfig] = None,
-    verify_checksum: bool = True
+    verify_checksum: bool = True,
+    max_output_bytes: int = 64 * 1024 * 1024
 ) -> bytes:
     """
     Decode data from image using LSB steganography.
@@ -596,6 +625,7 @@ def decode(
     Returns:
         Extracted bytes
     """
+    _integer_range(max_output_bytes, 0, 0xFFFFFFFF, "max_output_bytes")
     # Convert to RGBA numpy array
     img = image.convert("RGBA")
     pixels = np.array(img, dtype=np.uint8)
@@ -649,9 +679,16 @@ def decode(
     # Use config from header if not provided
     actual_config = config if config else header.config
 
+    if actual_config.to_bytes() != header.config.to_bytes():
+        raise ValueError("Explicit configuration does not match encoded header")
+    if header.original_length > max_output_bytes:
+        raise ValueError("Decoded data exceeds max_output_bytes")
+
     # Now extract the full payload using actual config
     total_data_len = HEADER_SIZE + header.payload_length
     total_bits_needed = total_data_len * 8
+    if total_bits_needed > total_pixels * actual_config.bits_per_pixel:
+        raise ValueError("Declared payload exceeds image capacity")
     total_units_needed = total_bits_needed // actual_config.bits_per_channel
     if total_bits_needed % actual_config.bits_per_channel:
         total_units_needed += 1
@@ -680,7 +717,12 @@ def decode(
     # Decompress if needed
     if actual_config.use_compression:
         try:
-            data = zlib.decompress(payload)
+            inflater = zlib.decompressobj()
+            data = inflater.decompress(payload, header.original_length + 1)
+            if len(data) > header.original_length or not inflater.eof:
+                raise ValueError("Decompressed data exceeds declared length or is truncated")
+            if inflater.unused_data or inflater.unconsumed_tail:
+                raise ValueError("Trailing compressed data")
         except zlib.error as e:
             raise ValueError(f"Decompression failed: {e}")
     else:
@@ -723,6 +765,10 @@ def _extract_bit_units(
         Array of extracted bit values
     """
     config.validate()
+    if (flat_pixels.ndim != 2 or flat_pixels.shape[1] != 4
+            or flat_pixels.dtype != np.uint8 or total_pixels != len(flat_pixels)):
+        raise ValueError("Expected exactly total_pixels RGBA uint8 pixels")
+    _integer_range(num_units, 0, total_pixels * len(config.channels), "num_units")
     channel_indices = config.channel_indices
     num_channels = len(channel_indices)
     bits_per_ch = config.bits_per_channel
@@ -1161,6 +1207,7 @@ def extract_raw_lsb(
     Returns:
         Raw extracted bytes
     """
+    _integer_range(max_bytes, 0, 0xFFFFFFFF, "max_bytes")
     img = image.convert("RGBA")
     pixels = np.array(img, dtype=np.uint8)
     height, width = pixels.shape[:2]
