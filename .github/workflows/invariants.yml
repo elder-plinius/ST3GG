@@ -1,0 +1,55 @@
+name: Component verification
+on: [push, pull_request]
+jobs:
+  invariants:
+    name: End-to-end and regressions (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python -m pip install -e '.[crypto]' -r requirements-test.txt
+      - run: python -m pytest -q --ignore=tests/adversarial
+      - name: Browser regression cases introduced by this component
+        shell: bash
+        run: |
+          shopt -s nullglob
+          cases=(tests/js/browser_*.test.cjs)
+          if (( ${#cases[@]} )); then node --test "${cases[@]}"; else echo 'No browser cases in this component'; fi
+      - run: python examples/generate_examples.py
+      - run: python test_comprehensive.py
+  adversarial:
+    name: Adversarial checks after end-to-end tests
+    needs: invariants
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python -m pip install -e '.[crypto]' -r requirements-test.txt
+      - name: Independent Python cases introduced by this component
+        run: |
+          if [ -d tests/adversarial ]; then python -m pytest -q tests/adversarial; else echo 'No independent Python cases in this component'; fi
+      - name: Independent browser cases introduced by this component
+        shell: bash
+        run: |
+          shopt -s nullglob
+          cases=(tests/js/adversarial_*.test.cjs)
+          if (( ${#cases[@]} )); then node --test "${cases[@]}"; else echo 'No independent browser cases in this component'; fi
+      - name: Codec mutation verification when introduced by this component
+        run: |
+          if [ -f scripts/verify_invariants.py ]; then python scripts/verify_invariants.py --mutation-check; else echo 'No codec mutation check in this component'; fi
