@@ -6454,6 +6454,9 @@ def generate_xattr_steg():
         f.write("The actual file content is innocuous.\n")
 
     # Set extended attributes with the secret
+    if not hasattr(os, 'setxattr'):
+        print(f"    -> {path} (xattr API not available)")
+        return path
     try:
         os.setxattr(path, b'user.st3gg.payload', secret)
         os.setxattr(path, b'user.st3gg.b64', base64.b64encode(secret))

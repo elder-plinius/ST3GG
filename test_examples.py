@@ -1689,7 +1689,10 @@ try:
         if pos + 16 > len(data):
             break
         pkt_len = struct.unpack('<I', data[pos + 8:pos + 12])[0]
+        if pkt_len > len(data) - pos - 16:
+            raise ValueError("Truncated DNS PCAP packet")
         pkt_data = data[pos + 16:pos + 16 + pkt_len]
+        pos += 16 + pkt_len
         # Find DNS query name (after UDP header at offset 42 in frame)
         if len(pkt_data) > 54:
             dns_start = 42 + 12  # Ethernet(14)+IP(20)+UDP(8) + DNS header(12)
@@ -2515,9 +2518,9 @@ try:
             else:
                 record("example_xattr.txt [xattr decode]", "WARN",
                        "No st3gg xattrs (may not survive git)")
-        except OSError:
+        except (OSError, AttributeError):
             record("example_xattr.txt [xattr decode]", "WARN",
-                   "xattr not supported on this filesystem")
+                   "xattr API or filesystem support unavailable")
 except Exception as e:
     record("example_xattr.txt [xattr decode]", "FAIL", str(e))
 
