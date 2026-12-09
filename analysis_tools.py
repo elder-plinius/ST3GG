@@ -11,6 +11,8 @@ This module provides 264+ analysis functions covering:
 - Fonts: TTF, OTF, WOFF
 """
 
+from png_chunks import parse_png_chunks
+
 import struct
 import zlib
 import io
@@ -698,6 +700,11 @@ def png_parse_chunks(data: bytes) -> Dict[str, Any]:
     if not data.startswith(PNG_MAGIC):
         return {'error': 'Not a valid PNG file', 'valid': False}
 
+    try:
+        frames = parse_png_chunks(data, verify_crc=False)
+    except ValueError as exc:
+        return {'error': str(exc), 'valid': False}
+
     chunks = []
     pos = 8  # Skip magic bytes
     total_idat_size = 0
@@ -754,28 +761,16 @@ def png_parse_chunks(data: bytes) -> Dict[str, Any]:
             }
 
         # Parse text chunks
-        elif chunk_type == 'tEXt':
-            null_pos = chunk_data.find(b'\x00')
-            if null_pos != -1:
-                keyword = chunk_data[:null_pos].decode('latin-1', errors='replace')
-                text = chunk_data[null_pos+1:].decode('latin-1', errors='replace')
-                chunk_info['parsed'] = {'keyword': keyword, 'text': text[:500]}
-
-        elif chunk_type == 'zTXt':
-            null_pos = chunk_data.find(b'\x00')
-            if null_pos != -1:
-                keyword = chunk_data[:null_pos].decode('latin-1', errors='replace')
-                try:
-                    text = zlib.decompress(chunk_data[null_pos+2:]).decode('latin-1', errors='replace')
-                    chunk_info['parsed'] = {'keyword': keyword, 'text': text[:500], 'compressed': True}
-                except:
-                    chunk_info['parsed'] = {'keyword': keyword, 'error': 'Decompression failed'}
-
-        elif chunk_type == 'iTXt':
-            null_pos = chunk_data.find(b'\x00')
-            if null_pos != -1:
-                keyword = chunk_data[:null_pos].decode('latin-1', errors='replace')
-                chunk_info['parsed'] = {'keyword': keyword}
+        elif chunk_type in ('tEXt', 'zTXt', 'iTXt'):
+            from injector import _parse_text_chunk
+            parsed = {'type': chunk_type, 'data': chunk_data}
+            try:
+                _parse_text_chunk(parsed)
+                parsed.pop('type')
+                parsed['text'] = parsed['text'][:500]
+                chunk_info['parsed'] = parsed
+            except ValueError as exc:
+                chunk_info['parsed'] = {'error': str(exc)}
 
         # Parse tIME
         elif chunk_type == 'tIME' and chunk_length == 7:
@@ -803,7 +798,8 @@ def png_parse_chunks(data: bytes) -> Dict[str, Any]:
     after_iend = len(data) - pos
 
     return {
-        'valid': True,
+        'valid': (all(frame['crc_valid'] for frame in frames)
+                  and all('error' not in chunk.get('parsed', {}) for chunk in chunks)),
         'chunks': chunks,
         'chunk_count': len(chunks),
         'chunk_type_counts': chunk_type_counts,
@@ -841,25 +837,11 @@ def png_detect_appended_data(data: bytes) -> Dict[str, Any]:
     if not data.startswith(PNG_MAGIC):
         return {'found': False, 'error': 'Not a valid PNG file'}
 
-    # Parse through PNG chunks to find actual IEND position
-    pos = 8  # Skip magic
-    iend_end_pos = None
-
-    while pos + 8 <= len(data):
-        chunk_length = struct.unpack('>I', data[pos:pos+4])[0]
-        chunk_type = data[pos+4:pos+8]
-
-        # Chunk end = pos + 4 (length) + 4 (type) + chunk_length + 4 (CRC)
-        chunk_end_pos = pos + 12 + chunk_length
-
-        if chunk_type == b'IEND':
-            iend_end_pos = chunk_end_pos
-            break
-
-        pos = chunk_end_pos
-
-    if iend_end_pos is None:
-        return {'found': False, 'error': 'No IEND chunk found'}
+    try:
+        iend = parse_png_chunks(data)[-1]
+    except ValueError as exc:
+        return {'found': False, 'error': str(exc)}
+    iend_end_pos = iend['position'] + 12
 
     if iend_end_pos >= len(data):
         return {'found': False, 'appended_size': 0}
@@ -1659,21 +1641,27 @@ def png_filter_analysis(data: bytes) -> Dict[str, Any]:
     if not ihdr_data:
         return {'error': 'No IHDR chunk found'}
 
-    try:
-        decompressed = zlib.decompress(idat_data)
-    except:
-        return {'error': 'Failed to decompress IDAT'}
-
-    # Calculate bytes per row
     width = ihdr_data['width']
     height = ihdr_data['height']
     bit_depth = ihdr_data['bit_depth']
     color_type = ihdr_data['color_type']
-
-    # Samples per pixel based on color type
-    samples = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(color_type, 3)
-    bytes_per_pixel = max(1, (samples * bit_depth) // 8)
-    row_bytes = 1 + width * bytes_per_pixel  # +1 for filter byte
+    if ihdr_data['interlace']:
+        return {'error': 'Interlaced PNG filter analysis is unsupported', 'found': False}
+    samples = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color_type]
+    row_bytes = 1 + (width * samples * bit_depth + 7) // 8
+    expected = height * row_bytes
+    if expected > 64 * 1024 * 1024:
+        return {'error': 'PNG scanlines exceed 64 MiB analysis limit', 'found': False}
+    try:
+        inflater = zlib.decompressobj()
+        decompressed = inflater.decompress(idat_data, expected + 1)
+        if (len(decompressed) != expected or not inflater.eof
+                or inflater.unused_data or inflater.unconsumed_tail):
+            raise ValueError('Invalid PNG scanline length or compressed stream')
+        if any(decompressed[row * row_bytes] > 4 for row in range(height)):
+            raise ValueError('Invalid PNG scanline filter')
+    except (ValueError, zlib.error) as exc:
+        return {'error': str(exc), 'found': False}
 
     # Extract filter bytes
     filter_bytes = []
