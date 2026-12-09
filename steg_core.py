@@ -17,14 +17,15 @@ import secrets
 from PIL import Image
 from typing import Tuple, List, Optional, Union, Dict, Any
 from enum import Enum, IntEnum
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import numpy as np
 
 
 # ============== CONSTANTS ==============
 
 MAGIC_BYTES = b'STEG'  # Magic signature
-FORMAT_VERSION = 3     # Current format version
+FORMAT_VERSION = 3     # Legacy contiguous header/payload format
+DISTRIBUTED_VERSION = 4  # Bootstrap header before spread/randomized payload
 HEADER_SIZE = 32       # Fixed header size in bytes
 
 class Channel(IntEnum):
@@ -45,6 +46,10 @@ class EncodingStrategy(Enum):
 
 # ============== CONFIGURATION ==============
 
+def _integer_range(value, minimum, maximum, name):
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise ValueError(f"{name} must be an integer in [{minimum}, {maximum}]")
+
 @dataclass
 class StegConfig:
     """Configuration for steganography operations"""
@@ -54,6 +59,26 @@ class StegConfig:
     use_compression: bool = True
     strategy: EncodingStrategy = EncodingStrategy.INTERLEAVED
     seed: Optional[int] = None  # For randomized strategy
+
+    def __post_init__(self):
+        self.validate()
+
+    def validate(self):
+        """Reject configurations that cannot be represented losslessly on disk."""
+        if not self.channels or any(not isinstance(c, Channel) for c in self.channels):
+            raise ValueError("channels must contain Channel values")
+        if len(set(self.channels)) != len(self.channels):
+            raise ValueError("channels must be unique")
+        if list(self.channels) != sorted(self.channels):
+            raise ValueError("channels must be in R, G, B, A order")
+        _integer_range(self.bits_per_channel, 1, 8, "bits_per_channel")
+        _integer_range(self.bit_offset, 0, 8 - self.bits_per_channel, "bit_offset")
+        if type(self.use_compression) is not bool:
+            raise ValueError("use_compression must be a boolean")
+        if not isinstance(self.strategy, EncodingStrategy):
+            raise ValueError("strategy must be an EncodingStrategy")
+        if self.seed is not None:
+            _integer_range(self.seed, 0, 0xFFFFFFFF, "seed")
 
     @property
     def bits_per_pixel(self) -> int:
@@ -65,6 +90,7 @@ class StegConfig:
 
     def to_bytes(self) -> bytes:
         """Serialize config to bytes for header"""
+        self.validate()
         flags = 0
         flags |= (1 << 0) if self.use_compression else 0
         flags |= (self.strategy.value == "interleaved") << 1
@@ -85,7 +111,14 @@ class StegConfig:
     @classmethod
     def from_bytes(cls, data: bytes) -> 'StegConfig':
         """Deserialize config from bytes"""
+        if len(data) != 8:
+            raise ValueError("Config must be exactly 8 bytes")
         channel_mask, bits_per_ch, bit_offset, flags, seed = struct.unpack('>BBBB I', data)
+        if not 1 <= channel_mask <= 15:
+            raise ValueError("Invalid channel mask")
+        strategy_flags = flags & 14
+        if flags & ~15 or strategy_flags not in (0, 2, 4, 8):
+            raise ValueError("Invalid config flags")
 
         channels = [Channel(i) for i in range(4) if channel_mask & (1 << i)]
         use_compression = bool(flags & 1)
@@ -105,7 +138,7 @@ class StegConfig:
             bit_offset=bit_offset,
             use_compression=use_compression,
             strategy=strategy,
-            seed=seed if seed else None
+            seed=seed
         )
 
 
@@ -131,7 +164,9 @@ CHANNEL_PRESETS = {
 
 def get_channel_preset(name: str) -> List[Channel]:
     """Get channel list from preset name"""
-    return CHANNEL_PRESETS.get(name.upper(), [Channel.R, Channel.G, Channel.B])
+    if not isinstance(name, str) or name.upper() not in CHANNEL_PRESETS:
+        raise ValueError(f"Unknown channel preset: {name!r}")
+    return list(CHANNEL_PRESETS[name.upper()])
 
 
 def derive_magic(password: str) -> bytes:
@@ -172,12 +207,25 @@ class StegHeader:
     original_length: int = 0
     crc32: int = 0
 
+    def validate(self):
+        if self.version not in (FORMAT_VERSION, DISTRIBUTED_VERSION):
+            raise ValueError(f"Unsupported version: {self.version}")
+        self.config.validate()
+        if self.version == DISTRIBUTED_VERSION and self.config.strategy not in (
+                EncodingStrategy.SPREAD, EncodingStrategy.RANDOMIZED):
+            raise ValueError("Version 4 requires spread or randomized strategy")
+        for name in ("payload_length", "original_length", "crc32"):
+            _integer_range(getattr(self, name), 0, 0xFFFFFFFF, name)
+        if not self.config.use_compression and self.payload_length != self.original_length:
+            raise ValueError("Uncompressed payload and original lengths must match")
+
     def to_bytes(self, password: Optional[str] = None) -> bytes:
         """Serialize header to 32 bytes.
 
         If password is provided, the magic bytes are derived from the password
         using HMAC-SHA256, making the header undetectable without the password.
         """
+        self.validate()
         config_bytes = self.config.to_bytes()
 
         header = bytearray(HEADER_SIZE)
@@ -206,21 +254,25 @@ class StegHeader:
             raise ValueError(f"Invalid magic bytes: {magic!r} != {expected!r}")
 
         version = data[4]
-        if version > FORMAT_VERSION:
-            raise ValueError(f"Unsupported version: {version} > {FORMAT_VERSION}")
+        if version not in (FORMAT_VERSION, DISTRIBUTED_VERSION):
+            raise ValueError(f"Unsupported version: {version}")
+        if any(data[13:16]) or any(data[28:32]):
+            raise ValueError("Nonzero reserved header bytes")
 
         config = StegConfig.from_bytes(data[5:13])
         payload_length = struct.unpack('>I', data[16:20])[0]
         original_length = struct.unpack('>I', data[20:24])[0]
         crc32 = struct.unpack('>I', data[24:28])[0]
 
-        return cls(
+        header = cls(
             version=version,
             config=config,
             payload_length=payload_length,
             original_length=original_length,
             crc32=crc32
         )
+        header.validate()
+        return header
 
 
 # ============== BIT MANIPULATION (Vectorized) ==============
@@ -242,6 +294,7 @@ def _bytes_to_bits_array(data: bytes, bits_per_unit: int = 1) -> np.ndarray:
     Returns:
         numpy array of uint8 values, each containing bits_per_unit bits
     """
+    _integer_range(bits_per_unit, 1, 8, "bits_per_unit")
     # Convert to bit array
     byte_array = np.frombuffer(data, dtype=np.uint8)
     # Unpack each byte into 8 bits
@@ -275,6 +328,13 @@ def _bits_array_to_bytes(bits: np.ndarray, bits_per_unit: int = 1, total_bits: i
     Returns:
         Reconstructed bytes
     """
+    _integer_range(bits_per_unit, 1, 8, "bits_per_unit")
+    if bits.ndim != 1 or not np.issubdtype(bits.dtype, np.integer):
+        raise ValueError("bit units must be a one-dimensional integer array")
+    if np.any(bits < 0) or np.any(bits >= 1 << bits_per_unit):
+        raise ValueError("bit unit exceeds its declared width")
+    if total_bits is not None:
+        _integer_range(total_bits, 0, len(bits) * bits_per_unit, "total_bits")
     if bits_per_unit == 1:
         bit_array = bits
     else:
@@ -317,6 +377,12 @@ def _generate_pixel_indices(
     Returns:
         Array of pixel indices to use
     """
+    _integer_range(num_pixels, 0, 0xFFFFFFFF, "num_pixels")
+    _integer_range(num_needed, 0, num_pixels, "num_needed")
+    if not isinstance(strategy, EncodingStrategy):
+        raise ValueError("Unknown encoding strategy")
+    if num_needed == 0:
+        return np.empty(0, dtype=np.uint32)
     if num_needed > num_pixels:
         raise ValueError(f"Not enough pixels: need {num_needed}, have {num_pixels}")
 
@@ -331,7 +397,7 @@ def _generate_pixel_indices(
 
     elif strategy == EncodingStrategy.RANDOMIZED:
         # Pseudo-random but reproducible
-        rng = np.random.default_rng(seed or 42)
+        rng = np.random.default_rng(42 if seed is None else seed)
         indices = rng.permutation(num_pixels)[:num_needed]
         return np.sort(indices).astype(np.uint32)  # Sort for cache efficiency
 
@@ -342,6 +408,7 @@ def _generate_pixel_indices(
 
 def calculate_capacity(image: Image.Image, config: StegConfig) -> Dict[str, Any]:
     """Calculate steganographic capacity of an image"""
+    config.validate()
     width, height = image.size
     total_pixels = width * height
 
@@ -351,7 +418,10 @@ def calculate_capacity(image: Image.Image, config: StegConfig) -> Dict[str, Any]
 
     # Account for header
     header_bits = HEADER_SIZE * 8
-    usable_bits = total_bits - header_bits
+    if config.strategy in (EncodingStrategy.SPREAD, EncodingStrategy.RANDOMIZED):
+        header_pixels = (header_bits + bits_per_pixel - 1) // bits_per_pixel
+        header_bits = header_pixels * bits_per_pixel
+    usable_bits = max(0, total_bits - header_bits)
     usable_bytes = usable_bits // 8
 
     return {
@@ -387,7 +457,8 @@ def encode(
     image: Image.Image,
     data: bytes,
     config: StegConfig,
-    output_path: Optional[str] = None
+    output_path: Optional[str] = None,
+    password: Optional[str] = None
 ) -> Image.Image:
     """
     Encode data into image using LSB steganography.
@@ -401,6 +472,10 @@ def encode(
     Returns:
         Modified PIL Image with embedded data
     """
+    config.validate()
+    distributed = config.strategy in (EncodingStrategy.SPREAD, EncodingStrategy.RANDOMIZED)
+    if config.strategy == EncodingStrategy.RANDOMIZED and config.seed is None:
+        config = replace(config, seed=42)
     # Convert to RGBA numpy array
     img = image.convert("RGBA")
     pixels = np.array(img, dtype=np.uint8)
@@ -419,13 +494,13 @@ def encode(
 
     # Create header
     header = StegHeader(
-        version=FORMAT_VERSION,
+        version=DISTRIBUTED_VERSION if distributed else FORMAT_VERSION,
         config=config,
         payload_length=payload_length,
         original_length=original_length,
         crc32=crc32
     )
-    header_bytes = header.to_bytes()
+    header_bytes = header.to_bytes(password=password)
 
     # Combine header and payload
     full_data = header_bytes + payload
@@ -433,11 +508,22 @@ def encode(
     # Check capacity
     capacity = calculate_capacity(image, config)
     data_bits_needed = len(full_data) * 8
-    if data_bits_needed > capacity["bits_total"]:
+    if payload_length * 8 > capacity["usable_bits"] or data_bits_needed > capacity["bits_total"]:
         raise ValueError(
             f"Data too large: {len(full_data):,} bytes needed, "
             f"{capacity['bytes_total']:,} bytes available"
         )
+
+    if distributed:
+        flat = pixels.reshape(-1, 4)
+        bootstrap = replace(config, strategy=EncodingStrategy.INTERLEAVED)
+        header_pixels = (HEADER_SIZE * 8 + config.bits_per_pixel - 1) // config.bits_per_pixel
+        _embed_units(flat[:header_pixels], _bytes_to_bits_array(header_bytes, config.bits_per_channel), bootstrap)
+        _embed_units(flat[header_pixels:], _bytes_to_bits_array(payload, config.bits_per_channel), config)
+        result = Image.fromarray(pixels)
+        if output_path:
+            result.save(output_path, format='PNG', optimize=False)
+        return result
 
     # Convert data to bit units
     bits_per_ch = config.bits_per_channel
@@ -547,7 +633,9 @@ def encode(
 def decode(
     image: Image.Image,
     config: Optional[StegConfig] = None,
-    verify_checksum: bool = True
+    verify_checksum: bool = True,
+    max_output_bytes: int = 64 * 1024 * 1024,
+    password: Optional[str] = None
 ) -> bytes:
     """
     Decode data from image using LSB steganography.
@@ -560,6 +648,7 @@ def decode(
     Returns:
         Extracted bytes
     """
+    _integer_range(max_output_bytes, 0, 0xFFFFFFFF, "max_output_bytes")
     # Convert to RGBA numpy array
     img = image.convert("RGBA")
     pixels = np.array(img, dtype=np.uint8)
@@ -567,84 +656,40 @@ def decode(
     total_pixels = height * width
     flat_pixels = pixels.reshape(-1, 4)
 
-    # First, we need to extract the header to get config
-    if config is None:
-        # Auto-detect: exhaustive search across all channel/bit combos
-        detected = detect_encoding(image)
-        if detected:
-            # Reconstruct config from detection result
-            channel_map = {'R': Channel.R, 'G': Channel.G, 'B': Channel.B, 'A': Channel.A}
-            channels = [channel_map[c] for c in detected['config']['channels']]
-            header_config = StegConfig(
-                channels=channels,
-                bits_per_channel=detected['config']['bits_per_channel']
-            )
-        else:
-            # Fallback to default
-            header_config = StegConfig()
-    else:
-        header_config = config
-
-    # Extract header bytes
-    header_bits_needed = HEADER_SIZE * 8
-    header_units_needed = header_bits_needed // header_config.bits_per_channel
-    if header_bits_needed % header_config.bits_per_channel:
-        header_units_needed += 1
-
-    header_units = _extract_bit_units(
-        flat_pixels,
-        header_units_needed,
-        header_config,
-        total_pixels
-    )
-
-    header_bytes = _bits_array_to_bytes(
-        header_units,
-        header_config.bits_per_channel,
-        header_bits_needed
-    )[:HEADER_SIZE]
-
-    # Parse header
-    try:
-        header = StegHeader.from_bytes(header_bytes)
-    except ValueError as e:
-        raise ValueError(f"Failed to decode header: {e}. Image may not contain encoded data or config mismatch.")
-
-    # Use config from header if not provided
-    actual_config = config if config else header.config
+    if config is not None:
+        config.validate()
+    header = _find_header(flat_pixels, config, password)
+    if header is None:
+        raise ValueError("Failed to decode header: no matching supported STEG header")
+    actual_config = header.config
+    if header.original_length > max_output_bytes:
+        raise ValueError("Decoded data exceeds max_output_bytes")
 
     # Now extract the full payload using actual config
-    total_data_len = HEADER_SIZE + header.payload_length
-    total_bits_needed = total_data_len * 8
-    total_units_needed = total_bits_needed // actual_config.bits_per_channel
-    if total_bits_needed % actual_config.bits_per_channel:
-        total_units_needed += 1
-
-    all_units = _extract_bit_units(
-        flat_pixels,
-        total_units_needed,
-        actual_config,
-        total_pixels
-    )
-
-    all_bytes = _bits_array_to_bytes(
-        all_units,
-        actual_config.bits_per_channel,
-        total_bits_needed
-    )
-
-    # Extract payload (skip header)
-    payload = all_bytes[HEADER_SIZE:HEADER_SIZE + header.payload_length]
-
-    if len(payload) < header.payload_length:
-        raise ValueError(
-            f"Incomplete payload: got {len(payload)}, expected {header.payload_length}"
-        )
+    if header.version == DISTRIBUTED_VERSION:
+        header_pixels = (HEADER_SIZE * 8 + actual_config.bits_per_pixel - 1) // actual_config.bits_per_pixel
+        payload_pixels = flat_pixels[header_pixels:]
+        units_needed = (header.payload_length * 8 + actual_config.bits_per_channel - 1) // actual_config.bits_per_channel
+        units = _extract_bit_units(payload_pixels, units_needed, actual_config, len(payload_pixels))
+        payload = _bits_array_to_bytes(units, actual_config.bits_per_channel, header.payload_length * 8)
+    else:
+        total_bits_needed = (HEADER_SIZE + header.payload_length) * 8
+        if total_bits_needed > total_pixels * actual_config.bits_per_pixel:
+            raise ValueError("Declared payload exceeds image capacity")
+        total_units_needed = (total_bits_needed + actual_config.bits_per_channel - 1) // actual_config.bits_per_channel
+        all_units = _extract_bit_units(flat_pixels, total_units_needed, actual_config, total_pixels)
+        all_bytes = _bits_array_to_bytes(all_units, actual_config.bits_per_channel, total_bits_needed)
+        payload = all_bytes[HEADER_SIZE:]
 
     # Decompress if needed
     if actual_config.use_compression:
         try:
-            data = zlib.decompress(payload)
+            inflater = zlib.decompressobj()
+            data = inflater.decompress(payload, header.original_length + 1)
+            if len(data) > header.original_length or not inflater.eof:
+                raise ValueError("Decompressed data exceeds declared length or is truncated")
+            if inflater.unused_data or inflater.unconsumed_tail:
+                raise ValueError("Trailing compressed data")
         except zlib.error as e:
             raise ValueError(f"Decompression failed: {e}")
     else:
@@ -686,6 +731,11 @@ def _extract_bit_units(
     Returns:
         Array of extracted bit values
     """
+    config.validate()
+    if (flat_pixels.ndim != 2 or flat_pixels.shape[1] != 4
+            or flat_pixels.dtype != np.uint8 or total_pixels != len(flat_pixels)):
+        raise ValueError("Expected exactly total_pixels RGBA uint8 pixels")
+    _integer_range(num_units, 0, total_pixels * len(config.channels), "num_units")
     channel_indices = config.channel_indices
     num_channels = len(channel_indices)
     bits_per_ch = config.bits_per_channel
@@ -800,12 +850,14 @@ def create_config(
         'randomized': EncodingStrategy.RANDOMIZED,
     }
 
+    if not isinstance(strategy, str) or strategy.lower() not in strategy_map:
+        raise ValueError(f"Unknown encoding strategy: {strategy!r}")
     return StegConfig(
         channels=get_channel_preset(channels),
-        bits_per_channel=max(1, min(8, bits)),
-        bit_offset=max(0, min(7, bit_offset)),
+        bits_per_channel=bits,
+        bit_offset=bit_offset,
         use_compression=compress,
-        strategy=strategy_map.get(strategy.lower(), EncodingStrategy.INTERLEAVED),
+        strategy=strategy_map[strategy.lower()],
         seed=seed
     )
 
@@ -913,78 +965,94 @@ def analyze_image(image: Image.Image) -> Dict[str, Any]:
     return analysis
 
 
-def detect_encoding(image: Image.Image, password: Optional[str] = None) -> Optional[Dict[str, Any]]:
-    """
-    Attempt to detect if image contains STEG-encoded data.
+def _embed_units(flat_pixels, units, config):
+    """Embed a bounded unit sequence, using the same traversal as extraction."""
+    if len(units) > len(flat_pixels) * len(config.channels):
+        raise ValueError("Payload exceeds image capacity")
+    if config.strategy == EncodingStrategy.SEQUENTIAL:
+        slots = ((pixel, ch) for ch in config.channel_indices for pixel in range(len(flat_pixels)))
+    else:
+        needed = (len(units) + len(config.channels) - 1) // len(config.channels)
+        indices = _generate_pixel_indices(len(flat_pixels), needed, config.strategy, config.seed)
+        slots = ((pixel, ch) for pixel in indices for ch in config.channel_indices)
+    clear = ~_create_bit_mask(config.bits_per_channel, config.bit_offset) & 0xFF
+    for (pixel, ch), value in zip(slots, units):
+        flat_pixels[pixel, ch] = (int(flat_pixels[pixel, ch]) & clear) | (int(value) << config.bit_offset)
 
-    If password is provided, also checks for password-derived magic bytes
-    (stealth mode headers that are undetectable without the password).
 
-    Returns detection info if magic bytes found, None otherwise.
-    """
-    img = image.convert("RGBA")
-    pixels = np.array(img, dtype=np.uint8)
-    flat_pixels = pixels.reshape(-1, 4)
-
-    # Exhaustive search — try ALL 15 channel presets × 8 bit depths = 120 combinations
-    all_channel_combos = [
-        [Channel.R, Channel.G, Channel.B],           # RGB (most common first)
-        [Channel.R, Channel.G, Channel.B, Channel.A], # RGBA
-        [Channel.R],                                   # R
-        [Channel.G],                                   # G
-        [Channel.B],                                   # B
-        [Channel.A],                                   # A
-        [Channel.R, Channel.G],                        # RG
-        [Channel.R, Channel.B],                        # RB
-        [Channel.R, Channel.A],                        # RA
-        [Channel.G, Channel.B],                        # GB
-        [Channel.G, Channel.A],                        # GA
-        [Channel.B, Channel.A],                        # BA
-        [Channel.R, Channel.G, Channel.A],             # RGA
-        [Channel.R, Channel.B, Channel.A],             # RBA
-        [Channel.G, Channel.B, Channel.A],             # GBA
-    ]
-
-    configs_to_try = []
-    for channels in all_channel_combos:
-        for bits in range(1, 9):  # 1-8 bits per channel
-            configs_to_try.append(StegConfig(channels=channels, bits_per_channel=bits))
-
-    for config in configs_to_try:
+def _find_header(flat_pixels, config=None, password=None):
+    """Locate a self-consistent header; never trust a magic signature alone."""
+    if config is None:
+        candidates = (
+            StegConfig(channels=list(channels), bits_per_channel=bits,
+                       bit_offset=offset, strategy=strategy)
+            for channels in ([Channel.R, Channel.G, Channel.B], [Channel.R, Channel.G, Channel.B, Channel.A],
+                             *[chs for name, chs in CHANNEL_PRESETS.items() if name not in ("RGB", "RGBA")])
+            for bits in range(1, 9)
+            for offset in range(9 - bits)
+            for strategy in (EncodingStrategy.INTERLEAVED, EncodingStrategy.SEQUENTIAL)
+        )
+    else:
+        bootstrap_strategy = (EncodingStrategy.INTERLEAVED if config.strategy in
+                              (EncodingStrategy.SPREAD, EncodingStrategy.RANDOMIZED) else config.strategy)
+        candidates = [replace(config, strategy=bootstrap_strategy)]
+    for candidate in candidates:
         try:
-            header_units = _extract_bit_units(
-                flat_pixels,
-                HEADER_SIZE * 8 // config.bits_per_channel + 1,
-                config,
-                len(flat_pixels)
-            )
-            header_bytes = _bits_array_to_bytes(
-                header_units,
-                config.bits_per_channel,
-                HEADER_SIZE * 8
-            )[:HEADER_SIZE]
-
-            # Check for both fixed magic AND password-derived magic
-            expected_magics = [MAGIC_BYTES]
-            if password:
-                expected_magics.append(derive_magic(password))
-            if header_bytes[:4] in expected_magics:
-                header = StegHeader.from_bytes(header_bytes)
-                return {
-                    "detected": True,
-                    "config": {
-                        "channels": [c.name for c in header.config.channels],
-                        "bits_per_channel": header.config.bits_per_channel,
-                        "strategy": header.config.strategy.value,
-                        "compression": header.config.use_compression,
-                    },
-                    "payload_length": header.payload_length,
-                    "original_length": header.original_length,
-                }
-        except:
+            units_needed = (HEADER_SIZE * 8 + candidate.bits_per_channel - 1) // candidate.bits_per_channel
+            units = _extract_bit_units(flat_pixels, units_needed, candidate, len(flat_pixels))
+            raw = _bits_array_to_bytes(units, candidate.bits_per_channel, HEADER_SIZE * 8)
+            header_password = password if password and raw[:4] == derive_magic(password) else None
+            header = StegHeader.from_bytes(raw, header_password)
+            stored = header.config
+            if (stored.channels != candidate.channels or stored.bits_per_channel != candidate.bits_per_channel
+                    or stored.bit_offset != candidate.bit_offset):
+                continue
+            expected_strategy = (EncodingStrategy.INTERLEAVED if header.version == DISTRIBUTED_VERSION
+                                 else stored.strategy)
+            if candidate.strategy != expected_strategy:
+                continue
+            if config is not None:
+                supplied = config
+                if supplied.strategy == EncodingStrategy.RANDOMIZED and supplied.seed is None:
+                    supplied = replace(supplied, seed=42)
+                supplied = replace(supplied, use_compression=stored.use_compression)
+                if supplied.to_bytes() != stored.to_bytes():
+                    raise ValueError("Explicit configuration does not match encoded header")
+            if header.version == DISTRIBUTED_VERSION:
+                header_pixels = (HEADER_SIZE * 8 + stored.bits_per_pixel - 1) // stored.bits_per_pixel
+                available = max(0, len(flat_pixels) - header_pixels) * stored.bits_per_pixel
+            else:
+                available = len(flat_pixels) * stored.bits_per_pixel - HEADER_SIZE * 8
+            if header.payload_length * 8 > available:
+                raise ValueError("Declared payload exceeds image capacity")
+            return header
+        except ValueError:
+            if config is not None:
+                raise
             continue
-
     return None
+
+
+def detect_encoding(image: Image.Image, password: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """Detect supported headers over all representable channels, bit depths and offsets."""
+    flat_pixels = np.array(image.convert("RGBA"), dtype=np.uint8).reshape(-1, 4)
+    header = _find_header(flat_pixels, password=password)
+    if header is None:
+        return None
+    return {
+        "detected": True,
+        "version": header.version,
+        "config": {
+            "channels": [c.name for c in header.config.channels],
+            "bits_per_channel": header.config.bits_per_channel,
+            "bit_offset": header.config.bit_offset,
+            "strategy": header.config.strategy.value,
+            "seed": header.config.seed,
+            "compression": header.config.use_compression,
+        },
+        "payload_length": header.payload_length,
+        "original_length": header.original_length,
+    }
 
 
 # ============== BRUTE FORCE LSB EXTRACTION ==============
@@ -1107,7 +1175,9 @@ def extract_raw_lsb(
     channels: List[Channel],
     bits_per_channel: int = 1,
     max_bytes: int = 10000,
-    strategy: EncodingStrategy = EncodingStrategy.SEQUENTIAL
+    strategy: EncodingStrategy = EncodingStrategy.SEQUENTIAL,
+    bit_offset: int = 0,
+    seed: Optional[int] = None
 ) -> bytes:
     """
     Extract raw LSB data without expecting any header format.
@@ -1122,6 +1192,7 @@ def extract_raw_lsb(
     Returns:
         Raw extracted bytes
     """
+    _integer_range(max_bytes, 0, 0xFFFFFFFF, "max_bytes")
     img = image.convert("RGBA")
     pixels = np.array(img, dtype=np.uint8)
     height, width = pixels.shape[:2]
@@ -1132,6 +1203,8 @@ def extract_raw_lsb(
         channels=channels,
         bits_per_channel=bits_per_channel,
         strategy=strategy,
+        bit_offset=bit_offset,
+        seed=seed,
     )
 
     bits_needed = max_bytes * 8
@@ -1146,7 +1219,7 @@ def extract_raw_lsb(
     units = _extract_bit_units(flat_pixels, units_needed, config, total_pixels)
     data = _bits_array_to_bytes(units, bits_per_channel, units_needed * bits_per_channel)
 
-    return data[:max_bytes]
+    return data[:min(max_bytes, units_needed * bits_per_channel // 8)]
 
 
 def brute_force_extract(
@@ -1258,7 +1331,7 @@ def smart_extract(
     detection = detect_encoding(image)
     if detection:
         try:
-            data = decode(image, verify_checksum=True)
+            data = decode(image, verify_checksum=True, max_output_bytes=max_bytes)
             return {
                 "method": "steg_v3_header",
                 "config": detection["config"],
@@ -1298,7 +1371,17 @@ def encode_batch(
     data_list: List[bytes],
     configs: List[StegConfig]
 ) -> Image.Image:
-    """Encode multiple payloads with different configs (legacy)"""
+    """Encode payloads in disjoint channel/bit planes, without overwriting peers."""
+    if len(data_list) != len(configs):
+        raise ValueError("Each batch payload requires exactly one configuration")
+    occupied = set()
+    for config in configs:
+        config.validate()
+        planes = {(channel, bit) for channel in config.channels
+                  for bit in range(config.bit_offset, config.bit_offset + config.bits_per_channel)}
+        if occupied & planes:
+            raise ValueError("Batch configurations overlap channel/bit planes")
+        occupied.update(planes)
     result = image.copy()
     for data, config in zip(data_list, configs):
         result = encode(result, data, config)

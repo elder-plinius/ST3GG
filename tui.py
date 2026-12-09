@@ -537,7 +537,9 @@ class StegosaurusApp(App):
 
             payload = text.encode('utf-8')
 
-            if use_encrypt and password:
+            if use_encrypt:
+                if not password:
+                    raise ValueError("Encryption requires a nonempty password")
                 log.write_line("[dim]Encrypting payload...[/dim]")
                 payload = encrypt(payload, password)
                 log.write_line("[green]✓[/green] Payload encrypted")
@@ -583,7 +585,7 @@ class StegosaurusApp(App):
             log.write_line("[dim]Decoding...[/dim]")
             data = decode(image, config)
 
-            if use_encrypt and password:
+            if use_encrypt:
                 log.write_line("[dim]Decrypting...[/dim]")
                 data = decrypt(data, password)
                 log.write_line("[green]✓[/green] Decrypted")
