@@ -91,7 +91,7 @@ def cmd_encode(args):
         if not fp.exists():
             _err(f"Payload file not found: {fp}")
         payload = fp.read_bytes()
-    elif args.text:
+    elif args.text is not None:
         payload = args.text.encode("utf-8")
     else:
         _err("Provide --text or --file")
@@ -103,15 +103,14 @@ def cmd_encode(args):
     config = create_config(
         channels=args.channels, bits=args.bits,
         compress=not args.no_compress,
-        strategy=args.strategy, seed=args.seed or None,
+        strategy=args.strategy, seed=args.seed,
     )
 
     cap = calculate_capacity(image, config)
-    if len(payload) > cap["usable_bytes"]:
-        _err(f"Payload too large: {len(payload)} > {cap['usable_bytes']} bytes")
-
     encrypted = False
-    if args.password and encrypt:
+    if args.password is not None:
+        if encrypt is None:
+            _err("Encryption module unavailable")
         payload = encrypt(payload, args.password)
         encrypted = True
 
@@ -135,12 +134,12 @@ def cmd_decode(args):
         else:
             config = create_config(
                 channels=args.channels, bits=args.bits,
-                strategy=args.strategy, seed=args.seed or None,
+                strategy=args.strategy, seed=args.seed,
             )
     else:
         config = create_config(
             channels=args.channels, bits=args.bits,
-            strategy=args.strategy, seed=args.seed or None,
+            strategy=args.strategy, seed=args.seed,
         )
 
     try:
@@ -148,7 +147,9 @@ def cmd_decode(args):
     except Exception as e:
         _err(f"Decode failed: {e}")
 
-    if args.password and decrypt:
+    if args.password is not None:
+        if decrypt is None:
+            _err("Decryption module unavailable")
         try:
             data = decrypt(data, args.password)
         except Exception as e:
@@ -229,12 +230,14 @@ def cmd_inject_chunk(args):
     raw = p.read_bytes()
 
     ct = args.type
+    if ct == 'tEXt' and args.compressed:
+        ct = 'zTXt'
     if ct == "iTXt":
         modified = inject_itxt_chunk(raw, args.keyword, args.text)
-    elif len(ct) == 4 and ct not in ("tEXt", "zTXt", "iTXt"):
+    elif ct not in ("tEXt", "zTXt", "iTXt"):
         modified = inject_private_chunk(raw, ct, args.text.encode("utf-8"))
     else:
-        modified = inject_text_chunk(raw, args.keyword, args.text, compressed=args.compressed)
+        modified = inject_text_chunk(raw, args.keyword, args.text, compressed=ct == "zTXt")
 
     out = Path(args.output).expanduser().resolve()
     out.write_bytes(modified)
@@ -265,7 +268,10 @@ def cmd_inject_exif(args):
     if args.title: meta["Title"] = args.title
     if args.custom_fields:
         try:
-            meta.update(json.loads(args.custom_fields))
+            fields = json.loads(args.custom_fields)
+            if not isinstance(fields, dict) or any(not isinstance(v, str) for v in fields.values()):
+                _err("--custom-fields must be a JSON object with string values")
+            meta.update(fields)
         except json.JSONDecodeError:
             _err("--custom-fields must be valid JSON")
 
@@ -280,6 +286,8 @@ def cmd_inject_exif(args):
 
 
 def cmd_inject_name(args):
+    if not 1 <= args.count <= 1000:
+        _err("--count must be in [1, 1000]")
     names = [generate_injection_filename(args.template, args.channels) for _ in range(args.count)]
     _out({"filenames": names})
 
@@ -300,6 +308,8 @@ def cmd_analysis_tool(args):
     result = execute_action(args.action, p.read_bytes())
     if hasattr(result, "to_dict"):
         _out(result.to_dict())
+        if not result.success:
+            sys.exit(1)
     else:
         _out({"result": str(result)})
 
@@ -325,14 +335,15 @@ def build_parser():
     # encode
     enc = sub.add_parser("encode", help="Encode data into an image")
     enc.add_argument("-i", "--input", required=True, help="Carrier image")
-    enc.add_argument("-t", "--text", help="Text payload")
-    enc.add_argument("-f", "--file", help="File payload")
+    source = enc.add_mutually_exclusive_group(required=True)
+    source.add_argument("-t", "--text", help="Text payload")
+    source.add_argument("-f", "--file", help="File payload")
     enc.add_argument("-o", "--output", help="Output path")
     enc.add_argument("--channels", default="RGB")
     enc.add_argument("--bits", type=int, default=1)
     enc.add_argument("--strategy", default="interleaved")
-    enc.add_argument("--seed", type=int, default=0)
-    enc.add_argument("--password", default="")
+    enc.add_argument("--seed", type=int, default=None)
+    enc.add_argument("--password", default=None)
     enc.add_argument("--no-compress", action="store_true")
     enc.set_defaults(func=cmd_encode)
 
@@ -344,8 +355,8 @@ def build_parser():
     dec.add_argument("--channels", default="RGB")
     dec.add_argument("--bits", type=int, default=1)
     dec.add_argument("--strategy", default="interleaved")
-    dec.add_argument("--seed", type=int, default=0)
-    dec.add_argument("--password", default="")
+    dec.add_argument("--seed", type=int, default=None)
+    dec.add_argument("--password", default=None)
     dec.set_defaults(func=cmd_decode)
 
     # analyze
