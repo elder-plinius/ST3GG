@@ -569,90 +569,8 @@ def extract_raw_lsb(image: Image.Image, channels: list, bits: int = 1,
         strategy: Encoding strategy used (SEQUENTIAL, INTERLEAVED, SPREAD, RANDOMIZED)
         seed: Random seed for RANDOMIZED strategy
     """
-    img = image.convert("RGBA")
-    pixels = np.array(img, dtype=np.uint8)
-    height, width = pixels.shape[:2]
-    total_pixels = height * width
-    flat_pixels = pixels.reshape(-1, 4)
-
-    # Create simple extraction config
-    channel_indices = np.array([c.value for c in channels], dtype=np.uint8)
-    num_channels = len(channels)
-
-    # Calculate how many units we need
-    bits_needed = max_bytes * 8
-    units_needed = bits_needed // bits
-    if bits_needed % bits:
-        units_needed += 1
-
-    bit_mask = ((1 << bits) - 1) << bit_offset
-    result = np.zeros(units_needed, dtype=np.uint8)
-
-    if strategy == EncodingStrategy.INTERLEAVED:
-        # Cycle through channels at each pixel
-        pixels_needed = (units_needed + num_channels - 1) // num_channels
-        pixel_indices = _generate_pixel_indices(total_pixels, min(pixels_needed, total_pixels), strategy, seed)
-
-        unit_idx = 0
-        for pix_idx in pixel_indices:
-            for ch in channel_indices:
-                if unit_idx >= units_needed:
-                    break
-                value = flat_pixels[pix_idx, ch]
-                result[unit_idx] = (value & bit_mask) >> bit_offset
-                unit_idx += 1
-            if unit_idx >= units_needed:
-                break
-
-    elif strategy == EncodingStrategy.SEQUENTIAL:
-        # Fill each channel completely before moving to next
-        unit_idx = 0
-        for ch in channel_indices:
-            pixels_for_channel = min(total_pixels, units_needed - unit_idx)
-            pixel_indices = _generate_pixel_indices(total_pixels, pixels_for_channel, strategy, seed)
-            for pix_idx in pixel_indices:
-                if unit_idx >= units_needed:
-                    break
-                value = flat_pixels[pix_idx, ch]
-                result[unit_idx] = (value & bit_mask) >> bit_offset
-                unit_idx += 1
-            if unit_idx >= units_needed:
-                break
-
-    elif strategy == EncodingStrategy.SPREAD:
-        # Spread evenly across image
-        pixels_needed = (units_needed + num_channels - 1) // num_channels
-        pixel_indices = _generate_pixel_indices(total_pixels, min(pixels_needed, total_pixels), strategy, seed)
-
-        unit_idx = 0
-        for pix_idx in pixel_indices:
-            for ch in channel_indices:
-                if unit_idx >= units_needed:
-                    break
-                value = flat_pixels[pix_idx, ch]
-                result[unit_idx] = (value & bit_mask) >> bit_offset
-                unit_idx += 1
-            if unit_idx >= units_needed:
-                break
-
-    elif strategy == EncodingStrategy.RANDOMIZED:
-        # Pseudo-random order (seeded for reproducibility)
-        pixels_needed = (units_needed + num_channels - 1) // num_channels
-        pixel_indices = _generate_pixel_indices(total_pixels, min(pixels_needed, total_pixels), strategy, seed or 42)
-
-        unit_idx = 0
-        for pix_idx in pixel_indices:
-            for ch in channel_indices:
-                if unit_idx >= units_needed:
-                    break
-                value = flat_pixels[pix_idx, ch]
-                result[unit_idx] = (value & bit_mask) >> bit_offset
-                unit_idx += 1
-            if unit_idx >= units_needed:
-                break
-
-    # Convert to bytes
-    return _bits_array_to_bytes(result, bits, bits_needed)[:max_bytes]
+    return steg_core.extract_raw_lsb(image, channels, bits, max_bytes, strategy,
+                                     bit_offset=bit_offset, seed=seed)
 
 
 def smart_scan_image(image: Image.Image, password: str = None) -> list:
@@ -917,6 +835,10 @@ def matryoshka_decode(image: Image.Image, max_depth: int = 3, password: str = No
     Returns:
         List of extraction results at each layer
     """
+    if type(max_depth) is not int or not 0 <= max_depth <= 11:
+        raise ValueError("max_depth must be an integer in [0, 11]")
+    if type(current_depth) is not int or not 0 <= current_depth <= 11:
+        raise ValueError("current_depth must be an integer in [0, 11]")
     results = []
     layer_info = {
         "depth": current_depth,
@@ -958,11 +880,8 @@ def matryoshka_decode(image: Image.Image, max_depth: int = 3, password: str = No
                 return results
 
         # Decrypt if password provided
-        if password:
-            try:
-                data = crypto.decrypt(data, password)
-            except:
-                pass  # Decryption failed, use raw data
+        if password is not None and not is_image_data(data):
+            data = crypto.decrypt(data, password)
 
         layer_info["data_size"] = len(data)
 
@@ -1058,8 +977,8 @@ def matryoshka_encode(payload: bytes, carriers: list, config = None,
     Returns:
         Tuple of (final_image, layer_info_list)
     """
-    if not carriers:
-        raise ValueError("At least one carrier image is required")
+    if not carriers or len(carriers) > 11:
+        raise ValueError("Between 1 and 11 carrier images are required")
 
     if config is None:
         config = create_config(channels='RGBA', bits=2)  # Default: good capacity
@@ -1071,28 +990,18 @@ def matryoshka_encode(payload: bytes, carriers: list, config = None,
     for i, (carrier_img, carrier_name) in enumerate(carriers):
         layer_num = i + 1
 
-        # Calculate capacity
-        capacity = _calculate_capacity_bytes(carrier_img, config)
-        data_size = len(current_data)
-
-        layer_info.append({
-            'layer': layer_num,
-            'carrier': carrier_name,
-            'capacity': capacity,
-            'payload_size': data_size,
-            'fits': data_size <= capacity
-        })
-
-        if data_size > capacity:
-            raise ValueError(f"Layer {layer_num} ({carrier_name}): payload {data_size} bytes exceeds capacity {capacity} bytes")
-
-        # Encrypt if password provided (only innermost layer or all?)
         data_to_encode = current_data
-        if password and i == 0:  # Only encrypt the innermost payload
+        if password is not None and i == 0:
             data_to_encode = crypto.encrypt(current_data, password)
-
-        # Encode current data into this carrier
-        encoded_img = encode(carrier_img, data_to_encode, config)
+        capacity = _calculate_capacity_bytes(carrier_img, config)
+        try:
+            encoded_img = encode(carrier_img, data_to_encode, config)
+        except ValueError as exc:
+            raise ValueError(f"Layer {layer_num} ({carrier_name}): {exc}") from exc
+        layer_info.append({
+            'layer': layer_num, 'carrier': carrier_name, 'capacity': capacity,
+            'payload_size': len(data_to_encode), 'fits': True,
+        })
 
         # If there are more carriers, convert this to PNG bytes for next layer
         if i < len(carriers) - 1:
@@ -1109,12 +1018,7 @@ def matryoshka_encode(payload: bytes, carriers: list, config = None,
 
 def _calculate_capacity_bytes(image: Image.Image, config) -> int:
     """Calculate byte capacity for an image with given config (simplified, returns int)"""
-    width, height = image.size
-    channels = len(config.channels)
-    bits = config.bits_per_channel
-    # Account for STEG header overhead (~48 bytes)
-    raw_capacity = (width * height * channels * bits) // 8
-    return max(0, raw_capacity - 64)  # Reserve space for header
+    return calculate_capacity(image, config)['usable_bytes']
 
 
 # ============== UI COMPONENTS ==============
@@ -2115,19 +2019,6 @@ async def create_encode_panel():
                     channels=channel_select.value or 'RGB',
                     bits=bits_select.value or 1,
                 )
-
-            # Check capacity before proceeding
-            cap = calculate_capacity(state.carrier_image, config)
-            # Account for header overhead (~32 bytes + compression metadata)
-            estimated_size = len(data) + 64  # Conservative estimate with header
-            if estimated_size > cap['usable_bytes']:
-                ui.notify(
-                    f'⛔ Data too large! Need {format_size(estimated_size)}, but capacity is {cap["human"]}. '
-                    f'Try: more bits, more channels, or larger image.',
-                    type='negative',
-                    timeout=8000
-                )
-                return
 
             # Encrypt if enabled
             if encrypt_toggle.value:
