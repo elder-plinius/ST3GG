@@ -62,10 +62,11 @@ Plain images are distinct from image+ZIP containers. Nested and SPECTER encoders
 now produce a preview with Download and Use in actions instead of automatically
 downloading. Agent artifacts, text outputs and analysis reports join the shared
 work list. Uploads and results stay in memory until reload. Use **Save carrier**
-from **Your work** or the layer image gallery to keep an image in this browser.
-Saving a PNG or JPEG carrier keeps its image bytes through the end marker.
-Use **Delete** or **Clear saved carriers** in the library to remove saved copies.
-Removing an item from **Your work** affects the current work list.
+or **Save image + ZIP** in **Your work** to keep an exact copy in this browser,
+including files inside an attached ZIP. Open the saved file as a workspace or
+download it from **Saved carriers**. Using a saved file as a layer carrier
+copies the cover image and leaves the saved ZIP intact. **Delete** and
+**Clear saved carriers** remove saved copies. **Remove** affects the current work list.
 
 Configuration is the single home for the connection and shared analysis, image
 and vision/planning models. A polyglot run may override the planning model.

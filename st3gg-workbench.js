@@ -18,17 +18,17 @@
     function el(tag, text, className) { const e = document.createElement(tag); if (text) e.textContent = text; if (className) e.className = className; return e; }
     function button(label, run, host) { const b = el('button', label, 'btn btn-secondary'); b.type = 'button'; b.onclick = run; host.append(b); return b; }
     function close() { dialog.close(); lastFocus?.focus({ preventScroll: true }); }
-    async function send(value) {
-        const port = T.input(target);
+    async function send(value, id = target) {
+        const port = T.input(id);
         if (!port) return;
         let result;
         try {
-            result = await T.transfer(value, target);
+            result = await T.transfer(value, id);
             if (result.needsReplacement) {
                 const body = $('work-picker-body'); body.replaceChildren();
                 body.append(el('p', `${port.label} already contains work. Replace this input? Other inputs and settings will be kept.`));
                 button('Replace input', async () => {
-                    try { await T.transfer(value, target, { replace: true }); close(); port.reveal?.(value); }
+                    try { await T.transfer(value, id, { replace: true }); close(); port.reveal?.(value); }
                     catch (error) { body.append(el('p', error.message, 'work-error')); }
                 }, body);
                 button('Cancel', close, body).focus();
@@ -38,7 +38,8 @@
     function savedCarriers(body, input) {
         const library = PolyImageLibrary;
         const saved = el('details', null, 'work-saved');
-        const heading = el('summary', 'Saved carrier images');
+        saved.open = !input;
+        const heading = el('summary', 'Saved carriers');
         const status = el('p');
         const list = el('div');
         status.setAttribute('role', 'status');
@@ -48,7 +49,7 @@
         const run = async action => {
             status.textContent = '';
             try { await action(); }
-            catch { status.textContent = 'Could not change saved carriers. Try again.'; }
+            catch (error) { status.textContent = error.message || 'Could not manage saved carriers. Try again.'; }
         };
         refreshSavedCarriers = async () => {
             const request = ++revision;
@@ -64,15 +65,25 @@
                     const actions = el('div', null, 'result-actions');
                     label.append(el('strong', item.name));
                     row.append(label, actions);
-                    const value = ST3GGWorkflow.fromBytes(item.bytes, item.name, 'Saved carrier', item.type);
-                    if (input?.accepts(value)) {
-                        button('Use this', async () => {
-                            try {
-                                const current = await library.get(item.id);
-                                if (current && saved.isConnected && dialog.open) await send(ST3GGWorkflow.fromBytes(current.bytes, current.name, 'Saved carrier', current.type));
-                                else if (!current) status.textContent = 'This saved carrier has been deleted.';
-                            } catch { status.textContent = 'Could not open this saved carrier. Try again.'; }
-                        }, actions);
+                    const imageArchive = PolyCore.hasImageArchive(item.bytes);
+                    if (imageArchive) label.append(el('p', 'Image + ZIP'));
+                    const useSaved = action => () => run(async () => {
+                        const current = await library.get(item.id);
+                        if (!saved.isConnected || !dialog.open) return;
+                        if (!current) throw new Error('This saved carrier has been deleted.');
+                        await action(ST3GGWorkflow.fromBytes(current.bytes, current.name, 'Saved carrier', current.type));
+                    });
+                    if (input?.accepts(ST3GGWorkflow.fromBytes(item.bytes, item.name, 'Saved carrier', item.type))) {
+                        button('Use this', useSaved(file => send(file, input.id)), actions);
+                    } else if (!input) {
+                        if (imageArchive) {
+                            button('Open workspace', useSaved(file => {
+                                const destination = T.input('polyglot.open');
+                                if (!destination.available()) activatePolyglot({ navigate: false, announce: false });
+                                return send(file, destination.id);
+                            }), actions);
+                        }
+                        button('Download', useSaved(T.download), actions);
                     }
                     button('Delete', () => { heading.focus(); void run(() => library.remove(item.id)); }, actions)
                         .setAttribute('aria-label', 'Delete saved carrier ' + item.name);
@@ -104,12 +115,12 @@
                     const status = el('p');
                     status.setAttribute('role', 'status');
                     label.append(status);
-                    const save = button('Save carrier', async () => {
+                    const save = button(value.imageArchive ? 'Save image + ZIP' : 'Save carrier', async () => {
                         save.disabled = true;
                         status.textContent = '';
                         try {
                             await PolyImageLibrary.save(value.name, new Uint8Array(await value.blob.arrayBuffer()), value.blob.type);
-                            status.textContent = 'Carrier saved in this browser.';
+                            status.textContent = 'File saved in this browser.';
                             if (saved?.isConnected) saved.open = true;
                         } catch (error) {
                             status.textContent = error.message || 'Could not save this carrier. Try again.';

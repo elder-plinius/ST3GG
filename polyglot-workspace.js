@@ -275,6 +275,7 @@
         return api.canvasBytes(canvas);
     }
     async function normalizeImage(bytes, target, mime) {
+        bytes = C.carrierImage(bytes);
         const url = URL.createObjectURL(new Blob([bytes], { type: mime || '' }));
         try {
             const im = new Image(); im.src = url; await im.decode();
@@ -297,11 +298,11 @@
         const status = note(parent, '');
         status.setAttribute('role', 'status');
         if (node.image) {
-            const save = button(parent, 'Save carrier', async () => {
+            const save = button(parent, C.hasImageArchive(node.image) ? 'Save image + ZIP' : 'Save carrier image', async () => {
                 save.disabled = true;
                 try {
-                    await library.save(node.name, node.baseImage || node.image);
-                    status.textContent = 'Carrier saved in this browser.';
+                    await library.save(node.name, node.image);
+                    status.textContent = 'File saved in this browser.';
                 } catch (error) {
                     status.textContent = error.message || 'Could not save this carrier. Try again.';
                 } finally { save.disabled = false; }
@@ -322,7 +323,9 @@
                 if (!data) { status.textContent = 'This saved carrier has been deleted.'; return; }
                 await use(data);
             },'nw-library-choice');
-            choose.setAttribute('aria-label','Use '+name);image(choose,bytes,'nw-library-image');choose.append(el('strong',name));
+            choose.setAttribute('aria-label', 'Use ' + name);
+            image(choose, bytes, 'nw-library-image');
+            choose.append(el('strong', name));
         };
         for (const name of ['landscape', 'valley', 'tree', 'branch', 'leaf']) {
             const url = 'assets/polyglot/previews/' + name + '.png';
@@ -341,7 +344,14 @@
                 if (!isCurrent() || request !== revision) return;
                 for (const preview of saved.querySelectorAll('img')) URL.revokeObjectURL(preview.src);
                 saved.replaceChildren();
-                for (const item of items) tile(saved, item.name, item.bytes, async () => (await library.get(item.id))?.bytes);
+                for (const item of items) {
+                    let preview;
+                    try { preview = C.carrierImage(item.bytes); } catch { preview = null; }
+                    tile(saved, item.name, preview, async () => {
+                        const current = await library.get(item.id);
+                        return current && C.carrierImage(current.bytes);
+                    });
+                }
             } catch { if (isCurrent() && request === revision) status.textContent = 'Could not load saved carriers. Try again.'; }
         };
         void refreshSavedCarriers();
@@ -351,8 +361,7 @@
         const [file] = await pick('image/*'); if (!file) return;
         if (node.original && !confirm(`Replace ${node.name}’s carrier? Existing image payloads may be invalidated. Its archive contents are retained.`)) return;
         await api.busy(async signal => {
-            let bytes = await api.bytesOf(file); try { bytes = (await C.readZip(bytes, signal)).image; } catch { C.check(signal); }
-            bytes = await normalizeImage(bytes, resize ? settingsFor(node) : null, file.type); C.check(signal); putImage(node, bytes); node.imageSource = 'upload';
+            const bytes = await normalizeImage(await api.bytesOf(file), resize ? settingsFor(node) : null, file.type); C.check(signal); putImage(node, bytes); node.imageSource = 'upload';
         });
     }
     async function reviewRun(useVision = false) {
@@ -1147,8 +1156,15 @@
             build:()=>build(false),
             hasCarrier:()=>!!current().image,
             hasPayload:()=>P.steps(current()).some(step=>!!step.payload||!!step.filePayload),
-            hasProject:()=>!!root.image||!!root.entries.length||[...fileDraftsPending()].length>0,
-            carrier:async value=>{const node=current();const bytes=new Uint8Array(await value.blob.arrayBuffer());await api.canvasOf(bytes);putImage(node,bytes);render();},
+            hasProject: () => runTouched || [...fileDraftsPending()].length > 0 ||
+                nodes().some(node => node.image || node.entries.some(entry => !entry.child) || P.steps(node).length),
+            carrier: async value => {
+                const node = current();
+                const bytes = C.carrierImage(new Uint8Array(await value.blob.arrayBuffer()));
+                await api.canvasOf(bytes);
+                putImage(node, bytes);
+                render();
+            },
             entry:async value=>{const node=current();C.collision(node.entries,value.name);const bytes=new Uint8Array(await value.blob.arrayBuffer());node.entries.push({name:value.name,kind:'file',bytes});dirty(node);render();},
             payload:async value=>{const node=current();const existing=P.steps(node);const step=existing.find(s=>s.id===activeStep)||existing[0]||P.create('LSB');if(step.linkedInstructions)throw new Error('This payload is linked to decoding instructions. Select an editable payload.');const bytes=new Uint8Array(await value.blob.arrayBuffer());if(!existing.includes(step))node.payloadSteps.push(step);step.payload=value.kind==='text'?value.text:'';step.filePayload=value.kind==='text'?null:bytes;step.fileName=value.kind==='text'?'':value.name;dirty(node,true);activeStep=step.id;view='payload';render();},
             open:async value=>api.importFile(new File([value.blob],value.name,{type:value.blob.type}),{replace:true})

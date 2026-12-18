@@ -65,6 +65,43 @@
         if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return 'jpg';
         return null;
     }
+    function zipEnd(bytes, view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)) {
+        for (let at = bytes.length - 22; at >= Math.max(0, bytes.length - 65557); at--) {
+            if (view.getUint32(at, true) === 0x06054b50 && at + 22 + view.getUint16(at + 20, true) === bytes.length) return at;
+        }
+        return -1;
+    }
+    const hasImageArchive = bytes => !!format(bytes) && zipEnd(bytes) >= 0;
+
+    // A carrier choice uses the image part of a polyglot without extracting its ZIP entries.
+    function carrierImage(bytes) {
+        const type = format(bytes);
+        if (!type || zipEnd(bytes) < 0) return bytes;
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        if (type === 'png') {
+            for (let at = 8; at + 12 <= bytes.length;) {
+                const length = view.getUint32(at);
+                const end = at + 12 + length;
+                if (end > bytes.length) break;
+                if (view.getUint32(at + 4) === 0x49454e44 && length === 0) return bytes.slice(0, end);
+                at = end;
+            }
+        } else {
+            for (let at = 2; at < bytes.length;) {
+                if (bytes[at++] !== 0xff) continue;
+                while (bytes[at] === 0xff) at++;
+                const marker = bytes[at++];
+                if (marker === 0xd9) return bytes.slice(0, at);
+                if (marker === 0 || marker === 1 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+                if (at + 2 > bytes.length) break;
+                const length = view.getUint16(at);
+                if (length < 2 || at + length > bytes.length) break;
+                at += length;
+            }
+        }
+        throw new Error('The carrier image’s end marker is missing.');
+    }
+
     async function unpack(raw, signal) {
         check(signal);
         if (raw.flags & 1) throw new Error('Encrypted ZIP entry: original compressed bytes retained; extraction is unavailable.');
@@ -91,10 +128,7 @@
     async function readZip(bytes, signal) {
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         const u16 = n => view.getUint16(n, true), u32 = n => view.getUint32(n, true);
-        let end = -1;
-        for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
-            if (u32(i) === 0x06054b50 && i + 22 + u16(i + 20) === bytes.length) { end = i; break; }
-        }
+        const end = zipEnd(bytes, view);
         if (end < 0) throw new Error('No readable ZIP end directory.');
         if (u16(end + 4) || u16(end + 6) || u16(end + 8) !== u16(end + 10)) throw new Error('Multi-volume ZIP is unsupported.');
         const count = u16(end + 10), cdSize = u32(end + 12), declared = u32(end + 16);
@@ -294,5 +328,5 @@
         }
         return results.get(root);
     }
-    global.PolyCore = { limits, tick, check, equal, crc, path, collision, concat, format, unpack, readZip, writeZip, layer, dirty, open, build };
+    global.PolyCore = { limits, tick, check, equal, crc, path, collision, concat, format, hasImageArchive, carrierImage, unpack, readZip, writeZip, layer, dirty, open, build };
 })(globalThis);

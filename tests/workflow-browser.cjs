@@ -67,6 +67,7 @@ const path = require('node:path');
             window.carrierFixture = new Uint8Array(await blob.arrayBuffer());
             const node = PolyCore.layer("carrier-library-test.png", carrierFixture);
             node.entries.push({name:"notes.txt", kind:"file", bytes:new TextEncoder().encode("Library fixture")});
+            node.commentBytes = new TextEncoder().encode("Library ZIP comment");
             const bytes = await PolyCore.build(node, {validateImage:PolyWorkspace.canvasOf, encode:async layer => layer.image});
             window.carrierFile = new File([bytes], node.name, {type:"image/png"});
             await ST3GGInputPorts.loadInput("encode-carrier-input", carrierFile);
@@ -74,20 +75,45 @@ const path = require('node:path');
         })()`);
         await wait('!!window.carrierTab?.PolyImageLibrary');
         await click('#work-count');
-        await click('#work-picker .work-saved summary');
         await check('carrierTab.PolyImageLibrary.list().then(items => items.length === 0)', 'Ordinary Encode image+ZIP upload stays out of saved carriers in another tab');
         await evaluate('[...document.querySelectorAll("#work-picker .work-item button")].find(button => button.textContent === "Remove").click()');
         await check('carrierTab.PolyImageLibrary.list().then(items => items.length === 0)', 'Removing session work leaves the library empty');
         await click('#work-picker .work-picker-heading button');
         await evaluate('ST3GGInputPorts.loadInput("encode-carrier-input", carrierFile)');
         await click('#work-count');
-        await evaluate('[...document.querySelectorAll("#work-picker .work-item button")].find(button => button.textContent === "Save carrier").click()');
+        await evaluate('[...document.querySelectorAll("#work-picker .work-item button")].find(button => button.textContent === "Save image + ZIP").click()');
         await wait('document.querySelector("#work-picker [aria-label^=\"Delete saved carrier\"]") !== null');
-        await check('carrierTab.PolyImageLibrary.list().then(([item]) => PolyCore.equal(item.bytes, carrierFixture))', 'Explicit save keeps the exact image portion and excludes its ZIP');
+        await check(`(async () => {
+            const [item] = await carrierTab.PolyImageLibrary.list();
+            const zip = await PolyCore.readZip(item.bytes);
+            return PolyCore.equal(item.bytes, new Uint8Array(await carrierFile.arrayBuffer()))
+                && new TextDecoder().decode(zip.entries[0].bytes) === "Library fixture"
+                && new TextDecoder().decode(zip.commentBytes) === "Library ZIP comment";
+        })()`, 'Explicit save preserves the exact image+ZIP, its text file, and its archive comment');
+        await evaluate(`carrierTab.document.getElementById("work-count").click()`);
+        await wait(`[...carrierTab.document.querySelectorAll("#work-picker .work-saved button")].some(button => button.textContent === "Open workspace")`);
+        await evaluate(`[...carrierTab.document.querySelectorAll("#work-picker .work-saved button")].find(button => button.textContent === "Open workspace").click()`);
+        await wait('carrierTab.PolyFlow.workflow.hasCarrier() && !carrierTab.document.getElementById("work-picker").open');
+        await check(`(async () => {
+            await carrierTab.PolyFlow.workflow.build();
+            const [{value}] = carrierTab.ST3GGTransfers.sources().filter(source => source.id.startsWith("polyglot."));
+            const zip = await PolyCore.readZip(new Uint8Array(await value.blob.arrayBuffer()));
+            return zip.entries[0].name === "notes.txt" && new TextDecoder().decode(zip.entries[0].bytes) === "Library fixture";
+        })()`, 'Saved image+ZIP reopens as an editable workspace in another tab');
+        await check(`(async () => {
+            const [item] = await carrierTab.PolyImageLibrary.list();
+            const artifact = carrierTab.ST3GGWorkflow.fromBytes(item.bytes, item.name, "Saved carrier");
+            await carrierTab.ST3GGTransfers.transfer(artifact, "polyglot.carrier", {replace:true});
+            await carrierTab.PolyFlow.workflow.build();
+            const [{value}] = carrierTab.ST3GGTransfers.sources().filter(source => source.id.startsWith("polyglot."));
+            const rebuilt = await PolyCore.readZip(new Uint8Array(await value.blob.arrayBuffer()));
+            const saved = await carrierTab.PolyImageLibrary.get(item.id);
+            return PolyCore.equal(rebuilt.image, carrierFixture) && rebuilt.entries.length === 1 && PolyCore.equal(saved.bytes, item.bytes);
+        })()`, 'Using a saved image+ZIP as a layer carrier keeps the saved archive and avoids a second ZIP in the carrier');
         await click('#work-picker [aria-label="Delete saved carrier carrier-library-test.png"]');
         await wait('document.querySelector("#work-picker .work-saved").textContent.includes("No carrier images saved")');
         await check('carrierTab.PolyImageLibrary.list().then(items => items.length === 0)', 'Deleting a saved carrier removes it from another tab');
-        await evaluate('[...document.querySelectorAll("#work-picker .work-item button")].find(button => button.textContent === "Save carrier").click()');
+        await evaluate('[...document.querySelectorAll("#work-picker .work-item button")].find(button => button.textContent === "Save image + ZIP").click()');
         await wait('document.querySelector("#work-picker [aria-label^=\"Delete saved carrier\"]") !== null');
         await evaluate('[...document.querySelectorAll("#work-picker .work-saved button")].find(button => button.textContent === "Clear saved carriers").click()');
         await wait('document.querySelector("#work-picker .work-saved").textContent.includes("No carrier images saved")');

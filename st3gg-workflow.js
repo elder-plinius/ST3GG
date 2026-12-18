@@ -18,10 +18,7 @@
         if (typeof data === 'string' || /\.(txt|md|json|csv|html|xml|js|css)$/i.test(name) || type.startsWith('text/')) {
             try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { /* Keep exact binary data. */ }
         }
-        let imageArchive = false;
-        if (type === 'image/png' || type === 'image/jpeg') for (let i = bytes.length - 22; i >= Math.max(0,bytes.length-65557); i--) {
-            if (bytes[i] === 80 && bytes[i+1] === 75 && bytes[i+2] === 5 && bytes[i+3] === 6 && i+22+bytes[i+20]+256*bytes[i+21] === bytes.length) { imageArchive = true; break; }
-        }
+        const imageArchive = PolyCore.hasImageArchive(bytes);
         return T.artifact({ blob: new Blob([bytes], { type }), text, name, source, imageArchive });
     }
     const fromFile = async (file, source) => fromBytes(await file.arrayBuffer(), file.name, source, file.type);
