@@ -115,7 +115,7 @@
     const poly = () => state.polyglotMode && !!window.PolyFlow?.workflow;
     for (const [id, label, accepts, occupied, receive] of [
         ['polyglot.carrier', 'Use as selected layer carrier', value => ['image/png','image/jpeg'].includes(value.blob.type), () => PolyFlow.workflow.hasCarrier(), value => PolyFlow.workflow.carrier(value)],
-        ['polyglot.entry', 'Add as file in selected layer ZIP', () => true, () => false, value => PolyFlow.workflow.entry(value)],
+        ['polyglot.entry', 'Add file to layer ZIP', () => true, () => false, value => PolyFlow.workflow.entry(value)],
         ['polyglot.payload', 'Use as selected layer image payload', () => true, () => PolyFlow.workflow.hasPayload(), value => PolyFlow.workflow.payload(value)],
         ['polyglot.open', 'Open image + ZIP workspace', value => value.imageArchive, () => PolyFlow.workflow.hasProject(), value => PolyFlow.workflow.open(value)]
     ]) port({ id, panel: 'polyglot', role: label, focus: 'polyglot-tab-btn', label, accepts, occupied, receive, available: poly });
