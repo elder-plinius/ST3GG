@@ -108,7 +108,6 @@
     async function pick(accept = '', multiple = false) {
         return new Promise(resolve => { const f = el('input'); f.type = 'file'; f.accept = accept; f.multiple = multiple; f.onchange = () => resolve([...f.files]); f.oncancel = () => resolve([]); f.click(); });
     }
-    async function dataURL(file) { return new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsDataURL(file); }); }
     function thumbnailUpdate() { $('nw-root')?.querySelectorAll('[data-focus="resolution-width"],[data-focus="resolution-height"]').forEach(n => n.blur()); }
     function rebuildStructure(count, shape) {
         const old = nodes();
@@ -287,6 +286,24 @@
             ctx.drawImage(im, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h); return api.canvasBytes(canvas);
         } finally { URL.revokeObjectURL(url); }
     }
+    async function prepareReference(file) {
+        const url = URL.createObjectURL(file);
+        try {
+            const image = new Image();
+            image.src = url;
+            await image.decode();
+            const scale = Math.min(1, 2048 / Math.max(image.naturalWidth, image.naturalHeight));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+            canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+            const context = canvas.getContext('2d');
+            if (!context) throw new Error('Could not prepare the reference image.');
+            context.drawImage(image, 0, 0, canvas.width, canvas.height);
+            const reference = canvas.toDataURL('image/png');
+            if (!reference.startsWith('data:image/png;base64,')) throw new Error('Could not prepare the reference image.');
+            return reference;
+        } finally { URL.revokeObjectURL(url); }
+    }
     function clearDetection(node) {
         const results=Array.isArray(node.detection)?node.detection:[];
         for(const result of results)if(result.autoExtracted?.downloadUrl)URL.revokeObjectURL(result.autoExtracted.downloadUrl);
@@ -384,14 +401,14 @@
             expanded.add('models'); render(); throw new Error('Enter the Agent API key under Model settings before generating images.');
         }
         if (list.some(n => n.original) && !confirm('Replace the selected carriers? Existing imported image payloads may be invalidated; archive contents remain.')) return;
+        const references = config.reference ? [config.reference] : [];
         await api.busy(async signal => {
             for (const [index,node] of list.entries()) {
                 C.check(signal); progress = `Preparing image ${index + 1}/${list.length}: ${node.name}`; render();
                 const setting = settingsFor(node); let bytes;
                 if (setting.source === 'upload') { if (!node.image) throw new Error(`Upload a carrier for ${node.name}.`); continue; }
                 if (setting.source === 'ai') {
-                    const ref = node.parent?.image ? 'data:image/'+(C.format(node.parent.image)==='jpg'?'jpeg':'png')+';base64,' + bytes64(node.parent.image) : config.reference;
-                    const result = await ST3GGImageAgent.generate({ prompt: prompts.get(node.id), signal, size: `${setting.width}x${setting.height}`, references: ref ? [ref] : [] });
+                    const result = await ST3GGImageAgent.generate({ prompt: prompts.get(node.id), signal, size: `${setting.width}x${setting.height}`, references });
                     bytes = await normalizeImage(result.bytes, setting, result.type);
                     node.imageAgent = { model: result.model, sourceBytes: result.bytes.length, outputBytes: bytes.length, width: setting.width, height: setting.height };
                 } else bytes = await localCarrier(node);
@@ -401,7 +418,6 @@
             progress = only ? `${only.name}: image ready.` : `Created ${list.length} layer images.`;
         });
     }
-    function bytes64(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 16384) s += String.fromCharCode(...bytes.subarray(i,i + 16384)); return btoa(s); }
     function addPayload(node, method) {
         const step = candidateFor(node,method);
         const check = P.rules([...P.steps(node), step]);
@@ -571,9 +587,27 @@
         if(config.source==='upload'&&nodes().some(n=>!n.image))button(parent,'Choose files for unfinished layers…',async()=>{const files=await pick('image/*',true);const list=nodes().filter(n=>!n.image);if(files.length>list.length)throw new Error(`There are ${list.length} layers without images. Choose an existing layer to replace its image.`);await api.busy(async signal=>{for(let i=0;i<files.length;i++){C.check(signal);putImage(list[i],await normalizeImage(await api.bytesOf(files[i]),null,files[i].type));list[i].imageSource='upload';}generated=nodes().every(n=>n.image);});});
         if(config.source==='ai'||nodes().some(n=>n.imageSource==='ai')) {
             field(parent,'Shared image description',config.brief,v=>{config.brief=v;for(const n of nodes())if(!n.promptCustom)n.prompt=sequencePrompt(n);mutateRun();render();},{area:true,key:'brief',placeholder:'Describe the images, or specify scenes in order: landscape → tree → leaf.'});
-            const ref=el('div',null,'nw-reference');parent.append(ref);ref.append(el('label','Reference image (optional)'));
-            if(config.reference){const im=el('img');im.src=config.reference;im.alt='Sequence reference';ref.append(im);}
-            const refAction=button(ref,config.reference?'Replace reference image…':'Add a reference image',async()=>{const[f]=await pick('image/*');if(f){config.reference=await dataURL(f);runTouched=true;render();}},config.reference?'quiet':'nw-reference-empty');if(!config.reference)refAction.prepend(icon('photo'));
+            const ref = el('div', null, 'nw-reference');
+            ref.append(el('label', 'OpenRouter reference (optional)'));
+            parent.append(ref);
+            if (config.reference) {
+                const preview = el('img');
+                preview.src = config.reference;
+                preview.alt = 'OpenRouter reference preview';
+                ref.append(preview);
+            }
+            const refAction = button(ref, config.reference ? 'Replace reference image…' : 'Add reference image', async () => {
+                const [file] = await pick('image/*');
+                if (!file) return;
+                await api.busy(async signal => {
+                    const reference = await prepareReference(file);
+                    C.check(signal);
+                    config.reference = reference;
+                    runTouched = true;
+                });
+            }, config.reference ? 'quiet' : 'nw-reference-empty');
+            if (config.reference) button(ref, 'Remove reference', () => { config.reference = ''; runTouched = true; render(); }, 'quiet');
+            else refAction.prepend(icon('photo'));
         }
         disclosure(parent,'Model settings','models',drawModelSettings);
         button(parent,'Manage prompt & file variables',()=>{view='variables';render();},'quiet');
@@ -1124,7 +1158,7 @@
     function render() {
         if(archiveTooltip)archiveTooltip.hidden=true;
         if(!api||!root)return;
-        if(api.getRoot()!==knownRoot){root=api.getRoot();knownRoot=root;selected=root.id;generated=nodes().every(n=>n.image);reviewed=true;}
+        if(api.getRoot()!==knownRoot){root=api.getRoot();knownRoot=root;selected=root.id;generated=nodes().every(n=>n.image);reviewed=true;config.reference='';}
         const selectedNode=current();selected=selectedNode.id;
         const host=$('poly-flow'),focused=document.activeElement,key=focused?.dataset?.focus,selection=focused&&'selectionStart'in focused?[focused.selectionStart,focused.selectionEnd]:null;
         const pagePosition={left:window.scrollX,top:window.scrollY};
@@ -1150,7 +1184,7 @@
     window.PolyFlow={
         init(bridge){api=bridge;root=api.getRoot();knownRoot=root;selected=root.id;if(!root.image&&!root.entries.length)newRun(null,true);document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(help){help=null;render();}else if(view){view='';render();}}});document.addEventListener('click',e=>{for(const menu of document.querySelectorAll('.nw-file-menu[open],.nw-phase-menu[open]'))if(!menu.contains(e.target))menu.open=false;});window.addEventListener('resize',()=>render());document.querySelector('.tabs [data-tab="polyglot"]')?.addEventListener('click',()=>requestAnimationFrame(()=>{autoFit=true;render();}));},
         render,error(message){error=message;render();},status(message){progress=message;if(busy||message)render();},setBusy(value){busy=value;if(value){error='';progress='';}render();},
-        projectLoaded(){if(!api)return;expandedContents.clear();contentDisclosure.clear();root=api.getRoot();knownRoot=root;selected=root.id;generated=nodes().every(n=>n.image);reviewed=true;view='plan';activeFile=null;activeStep=null;lastOutput=null;config.count=nodes().length;config.source='upload';runTouched=true;render();},
+        projectLoaded(){if(!api)return;expandedContents.clear();contentDisclosure.clear();root=api.getRoot();knownRoot=root;selected=root.id;generated=nodes().every(n=>n.image);reviewed=true;view='plan';activeFile=null;activeStep=null;lastOutput=null;config.count=nodes().length;config.source='upload';config.reference='';runTouched=true;render();},
         workflow: {
             instructions:()=>PolyInstructions.layer(current(),P.steps(current()),P.options),
             build:()=>build(false),

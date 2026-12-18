@@ -209,9 +209,11 @@ layer → Build & download**. Numbered layer navigation and contextual actions i
 the next unfinished image. Sequence review and batch creation are optional; batch
 creation fills missing images while preserving completed ones. Image prompts,
 resolution, files and payloads remain editable in place. Local carriers and archive
-editing work without AI. AI sequences reuse Agent credentials, accept reference
-images and exact output dimensions, and can use the selected vision model to plan
-per-layer prompts. Generated carriers populate the layers directly.
+editing work without AI. AI sequences reuse Agent credentials, accept exact output
+dimensions, and can use the selected vision model to plan per-layer prompts. The
+optional OpenRouter reference picker previews the rendered image used by planning
+and generation. Parent carriers and ZIP attachments stay in the workspace.
+Generated carriers populate the layers directly.
 Image prompts support the same `{{Variables}}` as file templates, with insertion
 controls, editable per-layer values and a resolved preview. `{{layer.scene}}`,
 `{{layer.index}}`, `{{layer.count}}` and `{{sequence.brief}}` adapt the prompt to the
@@ -299,7 +301,7 @@ while decoding unknown payloads still requires the applicable technique/settings
 
 [STE.GG](https://ste.gg)‍​‌​‌​​​​​‌​​‌‌​​​‌​​‌​​‌​‌​​‌‌‌​​‌​‌‌​​‌​​‌​​​​​​‌​​‌‌​​​‌​​‌‌‌‌​‌​‌​‌‌​​‌​​​‌​‌​‌​‌​​‌‌​​‌​​​​​​‌​‌‌​​‌​‌​​‌‌‌‌​‌​‌​‌​‌‍ is a feature-rich, open-source steganography toolkit that hides secret data inside images, audio, documents, network packets, and more — using **100+ encoding techniques** across every file format imaginable.
 
-It runs **100% in your browser** (static site, no server) or as a **Python CLI/TUI/WebUI**. No data ever leaves your machine. Every technique that encodes also decodes. Every attack surface is also a detection surface.
+It runs as a **static browser app** or as a **Python CLI/TUI/WebUI**. Local tools process files on your machine. Optional AI features send requests to OpenRouter. Every technique that encodes also decodes. Every attack surface is also a detection surface.
 
 > *⊰•-•✧ Some secrets are hidden in plain sight ✧•-•⊱*
 
@@ -546,7 +548,7 @@ pip install stegg[all]      # Everything
 open index.html
 ```
 
-Everything runs 100% client-side. No data ever leaves your machine.
+Local tools process files in the browser. Optional AI features send requests to OpenRouter.
 
 ### From Source
 

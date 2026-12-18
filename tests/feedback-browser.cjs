@@ -100,7 +100,60 @@ const path = require('node:path');
         await wait('document.querySelectorAll(".nw-node").length===1 && PolyFlow.workflow.hasPayload()');
         await evaluate('[...document.querySelectorAll(".nw-file-name")].find(b=>b.textContent.includes("decoding.txt")).click()');
         await check('/LSB/.test(document.querySelector(".nw-file-text").value) && /channels=RGB/.test(document.querySelector(".nw-file-text").value) && /bits=1/.test(document.querySelector(".nw-file-text").value) && !/ST3GG|interface|download|click/i.test(document.querySelector(".nw-file-text").value)','Hidden-message example supplies method-specific standalone decoding instructions');
-        await evaluate('window.fetch=realFetch;window.confirm=previousConfirm');
+        await evaluate(`(async () => {
+            document.querySelector(".nw-header button").click();
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = 32;
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#123456";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            const generatedImage = canvas.toDataURL("image/png");
+            const image = Uint8Array.from(atob(generatedImage.split(",")[1]), c => c.charCodeAt(0));
+            const archive = await PolyCore.writeZip([{name:"notes.txt", kind:"file", bytes:new TextEncoder().encode("private ZIP fixture")}], image);
+            window.referenceFixture = new File([archive], "parent.png", {type:"image/png"});
+            window.generationRequests = [];
+            const originalFetch = window.fetch;
+            window.fetch = async (url, options) => {
+                if (url !== "https://openrouter.ai/api/v1/images") return originalFetch(url, options);
+                generationRequests.push(JSON.parse(options.body));
+                return new Response(JSON.stringify({data:[{b64_json:generatedImage.split(",")[1]}]}));
+            };
+            document.getElementById("aiagent-api-key").value = "sk-or-fixture";
+            await ST3GGTransfers.transfer(ST3GGWorkflow.fromBytes(archive, "parent.png", "Privacy fixture"), "polyglot.carrier", {replace:true});
+            const brief = document.querySelector("[data-focus=brief]");
+            brief.value = "A landscape and its details";
+            brief.dispatchEvent(new Event("change"));
+        })()`);
+        await check(`(() => {
+            const background = selector => getComputedStyle(document.querySelector(selector)).backgroundColor;
+            return background(".nw-archive-comment") === background(".nw-entry-comment")
+                && background(".nw-archive-comment") !== background(".nw-archive-list + .nw-row button");
+        })()`, 'Archive and entry comment actions share a distinct fill');
+        await evaluate('document.querySelectorAll(".nw-node")[1].click(); document.getElementById("nw-primary").click()');
+        await wait('generationRequests.length === 1 && !document.querySelector(".nw-working")');
+        await check('!("input_references" in generationRequests[0])', 'Child generation sends no image reference by default');
+        await evaluate(`(() => {
+            const click = HTMLInputElement.prototype.click;
+            HTMLInputElement.prototype.click = function () {
+                const transfer = new DataTransfer();
+                transfer.items.add(referenceFixture);
+                this.files = transfer.files;
+                this.dispatchEvent(new Event("change"));
+            };
+            try { document.querySelector(".nw-reference button").click(); }
+            finally { HTMLInputElement.prototype.click = click; }
+        })()`);
+        await wait('!!document.querySelector(".nw-reference img") && !document.querySelector(".nw-working")');
+        await evaluate('document.querySelectorAll(".nw-node")[2].click(); document.getElementById("nw-primary").click()');
+        await wait('generationRequests.length === 2 && !document.querySelector(".nw-working")');
+        await check(`(() => {
+            const references = generationRequests[1].input_references;
+            const url = references[0].image_url.url;
+            const png = Uint8Array.from(atob(url.split(",")[1]), c => c.charCodeAt(0));
+            return references.length === 1 && url === document.querySelector(".nw-reference img").src
+                && !PolyCore.hasImageArchive(png) && String.fromCharCode(...png.slice(-8, -4)) === "IEND";
+        })()`, 'An explicitly chosen reference sends the preview PNG without the attached ZIP');
+        await evaluate('document.getElementById("aiagent-api-key").value="";window.fetch=realFetch;window.confirm=previousConfirm');
         assert.deepEqual(errors,[],'No browser exceptions');checks++;console.log('PASS '+checks+' annotation browser checks');
     } finally {if(errors.length)console.error(errors);socket.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
