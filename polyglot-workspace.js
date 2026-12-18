@@ -8,7 +8,7 @@
     let objectURLs = [], canvasController = null, canvasCamera = {x:0,y:0,zoom:1,fit:true}, rootBaseline = 0;
     const expandedContents = new Set();
     const contentDisclosure = new Map();
-    let autoFit=true, imageDialogLayer=null;
+    let autoFit=true, imageDialogLayer=null, refreshSavedCarriers;
     const expanded = new Set(), fileDrafts = new WeakMap(), newFileDrafts = new Map(), templateDrafts = new Map(), instructionErrors = new Map();
     const config = { count: 3, shape: 'chain', source: 'ai', width: 1024, height: 1024, brief: '', reference: '', planModel: '', localStyle: 'texture', variables: { title: 'Layer notes', notes: 'Archive contents for this layer.' } };
     const templates = [{id:'layer-notes',name:'Layer traversal',filename:'README.md',content:'{{layer.instructions}}\n'},{id:'agent-instructions',name:'Agent traversal',filename:'AGENTS.md',content:'{{layer.instructions}}\n'}];
@@ -128,7 +128,6 @@
         if (!initial && (runTouched || [...fileDraftsPending()].length) && !confirm(`${title} and replace the current run, including pending edits?`)) return;
         const gallery = [];
         if(preset?.files==='gallery')for(const name of ['landscape','tree']){const response=await fetch(`assets/polyglot/previews/${name}.png`);if(!response.ok)throw new Error('Could not load gallery images. Your current run is unchanged.');gallery.push({name:`gallery/${name}.png`,kind:'file',bytes:new Uint8Array(await response.arrayBuffer())});}
-        for(const node of nodes())rememberImage(node);
         previewPreset = preset?.id || '';
         const n = C.layer(preset?.names?.[0] ? preset.names[0] + '.png' : 'outer.png');
         api.replaceRoot(n); root = n; knownRoot = root; selected = root.id;
@@ -185,7 +184,6 @@
             }
             for(const node of layers)for(const entry of node.entries)if(entry.template)entry.bytes=textEncoder.encode(PolyInstructions.layer(node,P.steps(node),P.options)+'\n');
             C.check(signal);
-            for(const node of nodes())rememberImage(node);
             root=layers[0];knownRoot=root;selected=root.id;api.replaceRoot(root);
             config.count=layers.length;config.shape=example.shape;config.source='upload';config.brief=example.brief;config.reference='';
             const dims=PolySize.dimensions(root.image);config.width=dims.width;config.height=dims.height;
@@ -293,39 +291,62 @@
         for(const result of results)if(result.autoExtracted?.downloadUrl)URL.revokeObjectURL(result.autoExtracted.downloadUrl);
         delete node.detection;
     }
-    function rememberImage(node){if(node.image)void PolyImageLibrary.remember(node.name,node.baseImage||node.image).catch(()=>{});}
     function drawImageGallery(parent,node,close){
-        const heading=el('h3','Choose an existing image');parent.append(heading);
-        note(parent,'Reuse an example image or an image from your previous work. Only the image is copied; files and nested layers stay in their original project.');
-        const grid=el('div',null,'nw-image-gallery');parent.append(grid);
+        const library = PolyImageLibrary;
+        parent.append(el('h3','Choose an existing image'));
+        const status = note(parent, '');
+        status.setAttribute('role', 'status');
+        if (node.image) {
+            const save = button(parent, 'Save carrier', async () => {
+                save.disabled = true;
+                try {
+                    await library.save(node.name, node.baseImage || node.image);
+                    status.textContent = 'Carrier saved in this browser.';
+                } catch (error) {
+                    status.textContent = error.message || 'Could not save this carrier. Try again.';
+                } finally { save.disabled = false; }
+            }, 'quiet');
+        }
+        const examples = el('div',null,'nw-image-gallery'), saved = el('div',null,'nw-image-gallery');
+        parent.append(examples, saved);
+        const isCurrent = () => parent.isConnected && imageDialogLayer === node.id;
         const use=async bytes=>{
             if(node.original&&!confirm('Replace this carrier image? Existing unknown image payloads may be lost. Archive files are retained.'))return;
-            putImage(node,bytes.slice());node.imageSource='upload';generated=nodes().every(n=>n.image);close();render();
+            putImage(node,bytes);node.imageSource='upload';generated=nodes().every(n=>n.image);close();render();
         };
-        const tile=(name,bytes,source)=>{
+        const tile = (grid, name, bytes, read) => {
             const card=el('div',null,'nw-library-card');grid.append(card);
             const choose=button(card,'',async()=>{
-                let data=bytes;
-                if(typeof data==='string'){
-                    const response=await fetch(data);if(!response.ok)throw Error('Could not load this example image. Please try again.');
-                    data=new Uint8Array(await response.arrayBuffer());
-                }
-                // The dialog may have been closed while an image was loading.
-                if(!parent.isConnected||imageDialogLayer!==node.id)return;
+                const data = await read();
+                if (!isCurrent()) return;
+                if (!data) { status.textContent = 'This saved carrier has been deleted.'; return; }
                 await use(data);
             },'nw-library-choice');
-            choose.setAttribute('aria-label','Use '+name);image(choose,bytes,'nw-library-image');choose.append(el('strong',name));note(card,source);
+            choose.setAttribute('aria-label','Use '+name);image(choose,bytes,'nw-library-image');choose.append(el('strong',name));
         };
-        for(const name of ['landscape','valley','tree','branch','leaf'])tile(name+'.png',`assets/polyglot/previews/${name}.png`,'Example image');
-        const status=note(parent,'Loading saved images…');
-        Promise.all(nodes().filter(n=>n.image).map(n=>PolyImageLibrary.remember(n.name,n.baseImage||n.image)))
-            .then(()=>PolyImageLibrary.list()).then(items=>{
-                if(!parent.isConnected)return;
-                for(const item of items)tile(item.name,item.bytes,'Saved in this browser');
-                status.textContent=PolyImageLibrary.warning||'Generated and uploaded images are saved in this browser for reuse.';
-            }).catch(()=>{if(parent.isConnected)status.textContent='Saved images could not be loaded. The example images are still available.';});
+        for (const name of ['landscape', 'valley', 'tree', 'branch', 'leaf']) {
+            const url = 'assets/polyglot/previews/' + name + '.png';
+            tile(examples, name + '.png', url, async () => {
+                const response = await fetch(url);
+                if (!response.ok) throw new Error('Could not load this example image. Try again.');
+                return new Uint8Array(await response.arrayBuffer());
+            });
+        }
+        let revision = 0;
+        refreshSavedCarriers = async () => {
+            if (!isCurrent()) return;
+            const request = ++revision;
+            try {
+                const items = await library.list();
+                if (!isCurrent() || request !== revision) return;
+                for (const preview of saved.querySelectorAll('img')) URL.revokeObjectURL(preview.src);
+                saved.replaceChildren();
+                for (const item of items) tile(saved, item.name, item.bytes, async () => (await library.get(item.id))?.bytes);
+            } catch { if (isCurrent() && request === revision) status.textContent = 'Could not load saved carriers. Try again.'; }
+        };
+        void refreshSavedCarriers();
     }
-    function putImage(node, bytes) { if(node.image)rememberImage(node);void PolyImageLibrary.remember(node.name,bytes).catch(()=>{});clearDetection(node);node.image = bytes; node.baseImage = bytes; node.imageSourceReady = true; dirty(node, true); alignName(node); }
+    function putImage(node, bytes) { clearDetection(node);node.image = bytes; node.baseImage = bytes; node.imageSourceReady = true; dirty(node, true); alignName(node); }
     async function uploadImage(node, resize = false) {
         const [file] = await pick('image/*'); if (!file) return;
         if (node.original && !confirm(`Replace ${node.name}’s carrier? Existing image payloads may be invalidated. Its archive contents are retained.`)) return;
@@ -1094,7 +1115,7 @@
     function render() {
         if(archiveTooltip)archiveTooltip.hidden=true;
         if(!api||!root)return;
-        if(api.getRoot()!==knownRoot){for(const node of nodes())rememberImage(node);root=api.getRoot();knownRoot=root;selected=root.id;generated=nodes().every(n=>n.image);reviewed=true;}
+        if(api.getRoot()!==knownRoot){root=api.getRoot();knownRoot=root;selected=root.id;generated=nodes().every(n=>n.image);reviewed=true;}
         const selectedNode=current();selected=selectedNode.id;
         const host=$('poly-flow'),focused=document.activeElement,key=focused?.dataset?.focus,selection=focused&&'selectionStart'in focused?[focused.selectionStart,focused.selectionEnd]:null;
         const pagePosition={left:window.scrollX,top:window.scrollY};
@@ -1116,10 +1137,11 @@
         window.scrollTo({...pagePosition,behavior:'instant'});
     }
     document.addEventListener('st3gg-openrouter-key-change',()=>refreshNextAction());
+    document.addEventListener(PolyImageLibrary.changeEvent, () => { void refreshSavedCarriers?.(); });
     window.PolyFlow={
         init(bridge){api=bridge;root=api.getRoot();knownRoot=root;selected=root.id;if(!root.image&&!root.entries.length)newRun(null,true);document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(help){help=null;render();}else if(view){view='';render();}}});document.addEventListener('click',e=>{for(const menu of document.querySelectorAll('.nw-file-menu[open],.nw-phase-menu[open]'))if(!menu.contains(e.target))menu.open=false;});window.addEventListener('resize',()=>render());document.querySelector('.tabs [data-tab="polyglot"]')?.addEventListener('click',()=>requestAnimationFrame(()=>{autoFit=true;render();}));},
         render,error(message){error=message;render();},status(message){progress=message;if(busy||message)render();},setBusy(value){busy=value;if(value){error='';progress='';}render();},
-        projectLoaded(){if(!api)return;expandedContents.clear();contentDisclosure.clear();for(const node of nodes())rememberImage(node);root=api.getRoot();knownRoot=root;for(const node of nodes())rememberImage(node);selected=root.id;generated=nodes().every(n=>n.image);reviewed=true;view='plan';activeFile=null;activeStep=null;lastOutput=null;config.count=nodes().length;config.source='upload';runTouched=true;render();},
+        projectLoaded(){if(!api)return;expandedContents.clear();contentDisclosure.clear();root=api.getRoot();knownRoot=root;selected=root.id;generated=nodes().every(n=>n.image);reviewed=true;view='plan';activeFile=null;activeStep=null;lastOutput=null;config.count=nodes().length;config.source='upload';runTouched=true;render();},
         workflow: {
             instructions:()=>PolyInstructions.layer(current(),P.steps(current()),P.options),
             build:()=>build(false),

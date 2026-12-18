@@ -1,8 +1,8 @@
-/* Shared input picker and session output shelf. No payloads are persisted. */
+/* Shared input picker, session work list, and saved carrier controls. */
 (() => {
     'use strict';
     const T = ST3GGTransfers, $ = id => document.getElementById(id);
-    let dialog, target, lastFocus, revision = 0;
+    let dialog, target, lastFocus, refreshSavedCarriers;
     const descriptions = {
         encode: ['Encode', 'Choose a carrier and a payload. Reuse images, audio or text from Your work.'],
         decode: ['Decode', 'Extract a payload, then send the recovered text or file to another tool.'],
@@ -17,7 +17,7 @@
     };
     function el(tag, text, className) { const e = document.createElement(tag); if (text) e.textContent = text; if (className) e.className = className; return e; }
     function button(label, run, host) { const b = el('button', label, 'btn btn-secondary'); b.type = 'button'; b.onclick = run; host.append(b); return b; }
-    function close() { revision++; dialog.close(); lastFocus?.focus({ preventScroll: true }); }
+    function close() { dialog.close(); lastFocus?.focus({ preventScroll: true }); }
     async function send(value) {
         const port = T.input(target);
         if (!port) return;
@@ -35,11 +35,62 @@
             } else { close(); port.reveal?.(value); }
         } catch (error) { $('work-picker-body').prepend(el('p', error.message, 'work-error')); }
     }
+    function savedCarriers(body, input) {
+        const library = PolyImageLibrary;
+        const saved = el('details', null, 'work-saved');
+        const heading = el('summary', 'Saved carrier images');
+        const status = el('p');
+        const list = el('div');
+        status.setAttribute('role', 'status');
+        saved.append(heading, status, list);
+        body.append(saved);
+        let revision = 0;
+        const run = async action => {
+            status.textContent = '';
+            try { await action(); }
+            catch { status.textContent = 'Could not change saved carriers. Try again.'; }
+        };
+        refreshSavedCarriers = async () => {
+            const request = ++revision;
+            try {
+                const items = await library.list();
+                if (!saved.isConnected || !dialog.open || request !== revision) return;
+                list.replaceChildren();
+                if (!items.length) list.append(el('p', 'No carrier images saved in this browser.'));
+                else button('Clear saved carriers', () => { heading.focus(); void run(library.clear); }, list);
+                for (const item of items) {
+                    const row = el('article', null, 'work-item');
+                    const label = el('div');
+                    const actions = el('div', null, 'result-actions');
+                    label.append(el('strong', item.name));
+                    row.append(label, actions);
+                    const value = ST3GGWorkflow.fromBytes(item.bytes, item.name, 'Saved carrier', item.type);
+                    if (input?.accepts(value)) {
+                        button('Use this', async () => {
+                            try {
+                                const current = await library.get(item.id);
+                                if (current && saved.isConnected && dialog.open) await send(ST3GGWorkflow.fromBytes(current.bytes, current.name, 'Saved carrier', current.type));
+                                else if (!current) status.textContent = 'This saved carrier has been deleted.';
+                            } catch { status.textContent = 'Could not open this saved carrier. Try again.'; }
+                        }, actions);
+                    }
+                    button('Delete', () => { heading.focus(); void run(() => library.remove(item.id)); }, actions)
+                        .setAttribute('aria-label', 'Delete saved carrier ' + item.name);
+                    list.append(row);
+                }
+            } catch { if (saved.isConnected && request === revision) status.textContent = 'Could not load saved carriers. Try again.'; }
+        };
+        saved.addEventListener('toggle', () => { if (saved.open) void refreshSavedCarriers?.(); });
+        void refreshSavedCarriers();
+        return saved;
+    }
     async function render() {
-        const request = ++revision, body = $('work-picker-body'); body.replaceChildren();
+        const body = $('work-picker-body'); body.replaceChildren();
+        refreshSavedCarriers = null;
         const input = target && T.input(target);
         $('work-picker-title').textContent = input ? input.label : 'Your work';
         const files = T.sources().filter(({ value }) => !input || input.available() && input.accepts(value));
+        let saved;
         if (!files.length) body.append(el('p', input ? 'No compatible work is available yet. Choose a file below, or create a result in another tool.' : 'Your uploaded files and completed results appear here for reuse across tools. Nothing has been added yet.', 'work-empty'));
         for (const { id, value } of files) {
             const row = el('article', null, 'work-item');
@@ -49,6 +100,22 @@
             else {
                 T.mount(controls, () => value);
                 button('Download', () => T.download(value), controls);
+                if (value.blob.type.startsWith('image/')) {
+                    const status = el('p');
+                    status.setAttribute('role', 'status');
+                    label.append(status);
+                    const save = button('Save carrier', async () => {
+                        save.disabled = true;
+                        status.textContent = '';
+                        try {
+                            await PolyImageLibrary.save(value.name, new Uint8Array(await value.blob.arrayBuffer()), value.blob.type);
+                            status.textContent = 'Carrier saved in this browser.';
+                            if (saved?.isConnected) saved.open = true;
+                        } catch (error) {
+                            status.textContent = error.message || 'Could not save this carrier. Try again.';
+                        } finally { save.disabled = false; }
+                    }, controls);
+                }
                 button('Remove', () => { T.forget(id); render(); }, controls);
             }
             body.append(row);
@@ -66,17 +133,7 @@
             } catch (error) { body.prepend(el('p', error.message, 'work-error')); }
         };
         upload.append(picker); body.append(upload);
-        if (input?.accepts(T.artifact({ blob: new Blob([], { type: 'image/png' }) })) && window.PolyImageLibrary) {
-            const saved = el('details', null, 'work-saved'); saved.append(el('summary', 'Saved carrier images')); body.append(saved);
-            const items = await PolyImageLibrary.list();
-            if (request !== revision) return;
-            if (!items.length) saved.append(el('p', 'No carrier images saved in this browser.'));
-            for (const item of items) {
-                const value = ST3GGWorkflow.fromBytes(item.bytes, item.name, 'Saved carrier');
-                if (input.accepts(value)) button(item.name, () => send(value), saved);
-            }
-            if (PolyImageLibrary.warning) saved.append(el('p', PolyImageLibrary.warning));
-        }
+        if (!input || input.accepts(T.artifact({ blob: new Blob([], { type: 'image/png' }) }))) saved = savedCarriers(body, input);
     }
     function open(id = null) {
         target = id; lastFocus = document.activeElement;
@@ -99,6 +156,7 @@
         };
         document.querySelectorAll('.tabs .tab').forEach(tab => tab.addEventListener('click', refresh));
         document.addEventListener('st3gg-work-changed', refresh); refresh();
+        document.addEventListener(PolyImageLibrary.changeEvent, () => { if (dialog?.open) void refreshSavedCarriers?.(); });
         dialog = el('dialog', null, 'work-picker'); dialog.id = 'work-picker'; dialog.setAttribute('aria-labelledby', 'work-picker-title');
         const heading = el('div', null, 'work-picker-heading'), title = el('h2', 'Your work'); title.id = 'work-picker-title';
         heading.append(title); button('Close', close, heading);

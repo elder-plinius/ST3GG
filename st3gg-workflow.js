@@ -109,7 +109,6 @@
             $(`${prefix}-preview`).src = url;
             $(`${prefix}-preview`).classList.remove('hidden');
             $(`${prefix}-info`).textContent = `${file.name} | ${image.width}×${image.height}${panel === 'decode' ? jpeg ? ' (JPEG - F5 ready)' : png ? ' (PNG - Chunk ready)' : '' : ''}`;
-            if (panel === 'encode') void PolyImageLibrary.remember(file.name, bytes).catch(() => {});
         } catch (error) { URL.revokeObjectURL(url); throw error; }
     }
 
