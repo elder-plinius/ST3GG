@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="st3gg-analysis.css?v=20261104-terms1">
     <link rel="stylesheet" href="st3gg-knowledge.css?v=20261106-navigation1">
     <link rel="stylesheet" href="st3gg-workflow.css?v=20261219-models1">
+    <link rel="stylesheet" href="st3gg-local-data.css?v=20261207-1">
     <link rel="stylesheet" href="st3gg-agent-models.css?v=20261219-models1">
     <link rel="stylesheet" href="polyglot-workspace.css?v=20261218-comment-accent">
     <style>
@@ -6484,7 +6485,7 @@
 
             const preview = document.getElementById('encode-carrier-preview');
             preview.src = canvas.toDataURL('image/png');
-            canvas.toBlob(blob => { if(blob) ST3GGTransfers.publish('encode.carrier',ST3GGTransfers.artifact({blob,name:'generated-carrier.png',source:'Generated carrier'})); },'image/png');
+            canvas.toBlob(blob => { if(blob) { ST3GGTransfers.publish('encode.carrier',ST3GGTransfers.artifact({blob,name:'generated-carrier.png',source:'Generated carrier'}));void window.ST3GGSession?.recordGeneration({source:'Local carrier',style:type,width:canvas.width,height:canvas.height,blob,status:'complete',created:Date.now()}); } },'image/png');
             preview.classList.remove('hidden');
 
             document.getElementById('encode-carrier-info').textContent =
@@ -19240,6 +19241,7 @@
             }
 
             if (state.aiAgentConcealCanvas) await ST3GGWorkflow.outputCanvas('agent.carrier',state.aiAgentConcealCanvas,'agent-carrier.png','Agent carrier','aiagent');
+            if(!generated)void window.ST3GGSession?.recordGeneration({source:'Local Agent carrier',prompt,canvas:state.aiAgentConcealCanvas,status:'complete',created:Date.now()});
             btn.disabled = false;
         }
 
@@ -21887,7 +21889,7 @@ Binary data (${formatSize(data.length)})
             // Shared Agent key restoration and saving live in st3gg-image-agent.js.
         });
     </script>
-    <script src="st3gg-transfers.js?v=20261104-3"></script>
+    <script src="st3gg-transfers.js?v=20261219-local-sync"></script>
     <script src="st3gg-inspection.js?v=20261219-processing-limits"></script>
     <script src="st3gg-analysis.js?v=20261219-processing-limits"></script>
     <script src="st3gg-knowledge.js?v=20261106-navigation1"></script>
@@ -21896,10 +21898,10 @@ Binary data (${formatSize(data.length)})
     <script src="st3gg-workbench.js?v=20261218-carrier-archive"></script>
     <script src="st3gg-model-pricing.js?v=20261219-models1"></script>
     <script src="st3gg-workflow-ui.js?v=20261219-models1"></script>
-    <script src="polyglot-core.js?v=20261219-payload-rebuild"></script>
+    <script src="polyglot-core.js?v=20261219-local-sync"></script>
     <script src="polyglot-demos.js"></script>
-    <script src="st3gg-image-agent.js?v=20261219-models1"></script>
-    <script src="st3gg-agent-models.js?v=20261219-models1"></script>
+    <script src="st3gg-image-agent.js?v=20261219-local-sync"></script>
+    <script src="st3gg-agent-models.js?v=20261219-local-sync"></script>
     <script src="st3gg-openrouter-auth.js?v=20261219-key-session"></script>
     <script src="polyglot-size.js?v=20261025-zipcomments5"></script>
     <script src="polyglot-payloads.js"></script>
@@ -21908,11 +21910,14 @@ Binary data (${formatSize(data.length)})
     <script src="polyglot-canvas.js?v=20261104-annotations1"></script>
     <script src="polyglot-instructions.js?v=20261105-feedback1"></script>
     <script src="polyglot-help.js"></script>
-    <script src="polyglot-image-library.js?v=20261218-carrier-archive"></script>
-    <script src="polyglot-workspace.js?v=20261219-key-session"></script>
+    <script src="st3gg-local-store.js?v=20261219-local-sync"></script>
+    <script src="polyglot-image-library.js?v=20261219-local-sync"></script>
+    <script src="polyglot-workspace.js?v=20261219-local-sync"></script>
     <script src="polyglot.js?v=20261219-payload-rebuild"></script>
     <script src="st3gg-processing-limits.js?v=20261219-1"></script>
     <script src="st3gg-navigation.js?v=20261106-tabs2"></script>
+    <script src="st3gg-session.js?v=20261219-local-sync"></script>
+    <script src="st3gg-local-data.js?v=20261219-local-sync"></script>
     <script>
         if (new URLSearchParams(location.search).get('preview') === 'polyglot') {
             document.addEventListener('DOMContentLoaded', () => activatePolyglot({ announce: false }));

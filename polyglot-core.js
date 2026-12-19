@@ -362,5 +362,5 @@
         }
         return results.get(root);
     }
-    global.PolyCore = { limits, importLimits, tick, check, equal, crc, path, collision, concat, format, hasImageArchive, carrierImage, unpack, readZip, writeZip, layer, dirty, open, build };
+    global.PolyCore = { limits, importLimits, tick, check, equal, crc, path, collision, concat, format, hasImageArchive, carrierImage, unpack, readZip, writeZip, layer, dirty, open, build, reserveIds: value => { serial = Math.max(serial, value); } };
 })(globalThis);

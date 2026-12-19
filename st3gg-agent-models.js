@@ -300,10 +300,13 @@
     function updateConfiguration() {
         for (const picker of pickers) {
             picker.updateDetails();
-            if (panel.classList.contains('active')) void picker.load();
-            else picker.close();
+            if (!panel.classList.contains('active')) picker.close();
         }
     }
+    document.getElementById('configuration-tab-btn').addEventListener('click', event => {
+        if (event.detail?.loadModels === false) return;
+        for (const picker of pickers) void picker.load();
+    });
     new MutationObserver(updateConfiguration).observe(panel, { attributes: true, attributeFilter: ['class'] });
     document.addEventListener('st3gg-feature-change', updateConfiguration);
     updateConfiguration();

@@ -61,12 +61,13 @@ image+ZIP layer carriers, image payloads, archive files and workspace imports.
 Plain images are distinct from image+ZIP containers. Nested and SPECTER encoders
 now produce a preview with Download and Use in actions instead of automatically
 downloading. Agent artifacts, text outputs and analysis reports join the shared
-work list. Uploads and results stay in memory until reload. Use **Save carrier**
+work list. The open workspace can be saved according to **Configuration → Local data**.
+Use **Save carrier**
 or **Save image + ZIP** in **Your work** to keep an exact copy in this browser,
 including files inside an attached ZIP. Open the saved file as a workspace or
 download it from **Saved carriers**. Using a saved file as a layer carrier
 copies the cover image and leaves the saved ZIP intact. **Delete** and
-**Clear saved carriers** remove saved copies. **Remove** affects the current work list.
+**Clear saved carriers** remove saved copies. **Remove** affects the current work list without clearing destination inputs.
 
 Configuration is the single home for the connection and shared analysis, image
 and vision/planning models. A polyglot run may override the planning model.
@@ -298,10 +299,35 @@ and will need updating before its UI portion can validate this redesign. Existin
 ZIP/image engine checks and prior reader evidence do not establish compatibility
 for every new multi-payload combination.
 
-Drafts, template sources and encoding configuration remain in the open browser tab;
-there is no editable project-save format yet. Download a built output before closing.
-Reopening recovers the nested contents and preserves unknown image payload bytes,
-while decoding unknown payloads still requires the applicable technique/settings.
+Drafts, template sources, prompts, encoding configuration, layer trees and assets
+are automatically saved to IndexedDB on this device. Returning to the same site
+and browser profile restores the last workspace without rerunning builds or AI
+requests. Configuration's **Local data** panel lists projects, shared assets,
+generation history and saved preferences, with item previews and deletion controls.
+The save-status button beside **Your work** opens this panel.
+
+Automatic saving, retained inputs/results/history and payload-password retention
+can be controlled separately. A temporary session pauses new content saving until
+reload. Turning retention off does not delete existing records; delete those in
+Local data. **Save as new project** keeps a named copy. **Export project** and
+**Import project** use local ZIP files containing editable state, referenced assets
+and associated generation history. Imports create separate projects. Project
+exports omit structured credentials and payload passwords; attached files and
+free-form text are retained as authored. API keys remain managed separately.
+
+The panel shows recorded content sizes, approximate browser allowance, and an
+optional personal budget. Warnings appear at 80% and 95%; failed saves preserve
+the previous saved project. Shared assets are counted once and retained until
+their final saved reference is deleted. **Protect saved data** requests browser
+protection against automatic eviction; clearing site data still removes saves.
+No cloud storage, storage dependencies or automatic network requests are added.
+HTTP localhost or HTTPS is required for reliable browser storage APIs. The panel
+reports unavailable storage rather than claiming the work is saved.
+
+Run `node tests/local-data-browser.cjs` for self-contained, isolated Chrome checks.
+Set `LOCAL_DATA_REGRESSION=1` to also run the existing workflow, analysis, feedback
+and navigation suites (ports 8775 and 9337 must be free). Set
+`LOCAL_DATA_SCREENSHOTS` to a directory to capture the panel at desktop/mobile sizes.
 
 ## ⊰ What Is ST3GG? ⊱
 

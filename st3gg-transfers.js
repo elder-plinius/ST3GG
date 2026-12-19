@@ -15,6 +15,7 @@
     }
     const sources = () => [...outputs.entries()].map(([id, value]) => ({ id, value }));
     function forget(id) { outputs.delete(id); document.dispatchEvent(new CustomEvent('st3gg-work-changed')); }
+    function clear() { outputs.clear(); document.dispatchEvent(new CustomEvent('st3gg-work-changed')); }
     function download(value) {
         const url = URL.createObjectURL(value.blob), link = document.createElement('a');
         link.href = url; link.download = value.name; link.click();
@@ -35,7 +36,9 @@
         for (const method of ['accepts', 'occupied', 'receive']) {
             if (typeof input[method] !== 'function') throw new TypeError(`Input needs ${method}().`);
         }
-        inputs.set(input.id, Object.freeze({ available: () => true, ...input }));
+        inputs.set(input.id, Object.freeze({ available: () => true, ...input, receive: async value => {
+            await input.receive(value); document.dispatchEvent(new CustomEvent('st3gg-session-change'));
+        } }));
     }
 
     function destinations(value) {
@@ -128,6 +131,6 @@
         return menu;
     }
 
-    window.ST3GGTransfers = Object.freeze({ artifact, register, destinations, transfer, mount, publish, sources, forget, download,
+    window.ST3GGTransfers = Object.freeze({ artifact, register, destinations, transfer, mount, publish, sources, forget, clear, download,
         input: id => inputs.get(id), inputs: () => [...inputs.values()].filter(input => input.available()) });
 })();

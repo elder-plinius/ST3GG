@@ -423,7 +423,10 @@
                     const result = await ST3GGImageAgent.generate({ prompt: prompts.get(node.id), signal, size: `${setting.width}x${setting.height}`, references });
                     bytes = await normalizeImage(result.bytes, setting, result.type);
                     node.imageAgent = { model: result.model, sourceBytes: result.bytes.length, outputBytes: bytes.length, width: setting.width, height: setting.height };
-                } else bytes = await localCarrier(node);
+                } else {
+                    bytes = await localCarrier(node);
+                    void window.ST3GGSession?.recordGeneration({source:'Local layer image',prompt:promptFor(node),layer:node.name,width:setting.width,height:setting.height,bytes,status:'complete',created:Date.now()});
+                }
                 C.check(signal); putImage(node, bytes); await C.tick();
             }
             generated = nodes().every(n => n.image); workspaceStage='layers'; view='previews';
@@ -1168,6 +1171,7 @@
         dialog.showModal();
     }
     function render() {
+        document.dispatchEvent(new CustomEvent('st3gg-session-change'));
         if(archiveTooltip)archiveTooltip.hidden=true;
         if(!api||!root)return;
         if(api.getRoot()!==knownRoot){root=api.getRoot();knownRoot=root;selected=root.id;generated=nodes().every(n=>n.image);reviewed=true;config.reference='';}
@@ -1194,6 +1198,28 @@
     document.addEventListener('st3gg-openrouter-key-change', () => { if (root) refreshNextAction(); });
     document.addEventListener(PolyImageLibrary.changeEvent, () => { void refreshSavedCarriers?.(); });
     window.PolyFlow={
+        session: {
+            capture() {
+                const drafts=[];for(const node of nodes())for(const entry of node.entries)if(fileDrafts.has(entry))drafts.push([entry,fileDrafts.get(entry)]);
+                return {root,selected,config,templates,drafts,newFiles:[...newFileDrafts],templateDrafts:[...templateDrafts],activeFile,activeStep,activeComment,templateId,templateTargets:[...templateTargets],canvasCamera,view,workspaceStage,reviewed,generated,runTouched,lastOutput,expanded:[...expanded],expandedContents:[...expandedContents]};
+            },
+            restore(saved) {
+                if(!saved?.root || !Array.isArray(saved.root.entries))throw new Error('Invalid layer project.');
+                api.cancel();busy=false;progress='';error='';
+                api.replaceRoot(saved.root);root=saved.root;knownRoot=root;
+                // Reserve recovered numeric IDs before the next newly created layer.
+                C.reserveIds(Math.max(...nodes().map(n=>Number(n.id)||0)));
+                selected=saved.selected;Object.assign(config,saved.config);templates.splice(0,templates.length,...saved.templates);
+                newFileDrafts.clear();templateDrafts.clear();expanded.clear();expandedContents.clear();contentDisclosure.clear();
+                for(const node of nodes())for(const entry of node.entries)fileDrafts.delete(entry);
+                for(const [entry,draft]of saved.drafts||[])fileDrafts.set(entry,draft);
+                for(const [id,draft]of saved.newFiles||[])newFileDrafts.set(id,draft);
+                for(const [id,draft]of saved.templateDrafts||[])templateDrafts.set(id,draft);
+                for(const id of saved.expanded||[])expanded.add(id);for(const id of saved.expandedContents||[])expandedContents.add(id);
+                activeFile=saved.activeFile;activeStep=saved.activeStep;activeComment=saved.activeComment;templateId=saved.templateId||'layer-notes';templateTargets=new Set(saved.templateTargets||[]);
+                canvasCamera=saved.canvasCamera||{x:0,y:0,zoom:1,fit:true};autoFit=false;view=saved.view||'plan';workspaceStage=saved.workspaceStage||'setup';reviewed=!!saved.reviewed;generated=!!saved.generated;runTouched=!!saved.runTouched;lastOutput=saved.lastOutput;imageDialogLayer=null;render();
+            }
+        },
         init(bridge){api=bridge;root=api.getRoot();knownRoot=root;selected=root.id;if(!root.image&&!root.entries.length)newRun(null,true);document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(help){help=null;render();}else if(view){view='';render();}}});document.addEventListener('click',e=>{for(const menu of document.querySelectorAll('.nw-file-menu[open],.nw-phase-menu[open]'))if(!menu.contains(e.target))menu.open=false;});window.addEventListener('resize',()=>render());document.querySelector('.tabs [data-tab="polyglot"]')?.addEventListener('click',()=>requestAnimationFrame(()=>{autoFit=true;render();}));},
         render,error(message){error=message;render();},status(message){progress=message;if(busy||message)render();},setBusy(value){busy=value;if(value){error='';progress='';}render();},
         projectLoaded(){if(!api)return;expandedContents.clear();contentDisclosure.clear();root=api.getRoot();knownRoot=root;selected=root.id;generated=nodes().every(n=>n.image);reviewed=true;view='plan';activeFile=null;activeStep=null;lastOutput=null;config.count=nodes().length;config.source='upload';config.reference='';runTouched=false;render();},

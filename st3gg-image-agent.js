@@ -144,7 +144,11 @@
             const type = image.media_type || 'image/png';
             if (!['image/png', 'image/jpeg', 'image/webp'].includes(type)) throw new Error(`The model returned ${type}; choose a raster image model for carriers.`);
             const bytes = Uint8Array.from(atob(image.b64_json), char => char.charCodeAt(0));
+            void window.ST3GGSession?.recordGeneration({ prompt, model, resolution, aspectRatio, size, references, bytes, type, usage: data.usage || null, status: 'complete', created: Date.now() });
             return { bytes, url: `data:${type};base64,${image.b64_json}`, type, model, usage: data.usage || null };
+        } catch (error) {
+            void window.ST3GGSession?.recordGeneration({ prompt, model, resolution, aspectRatio, size, status: 'interrupted', error: error.message, created: Date.now() });
+            throw error;
         } finally { active.delete(controller); signal?.removeEventListener('abort', abort); }
     }
     async function plan({ brief, layers, reference, signal, model }) {
