@@ -113,10 +113,18 @@
         const old = nodes();
         if (count < old.length && !confirm(`Remove ${old.length - count} layers and their archive contents? Remaining layers keep their files and payloads.`)) return false;
         const list = old.slice(0, count); while (list.length < count) list.push(C.layer('layer-' + (list.length + 1) + '.png'));
+        const layerEntries = new Map();
+        for (const node of old) {
+            for (const entry of node.entries) if (entry.child) layerEntries.set(entry.child, entry);
+        }
         const ordinary = new Map(list.map(n => [n, n.entries.filter(e => !e.child)])), plans = [];
         for (let i = 1; i < list.length; i++) {
             const at = shape === 'branches' ? 0 : shape === 'balanced' ? Math.floor((i - 1) / 2) : shape === 'deep-branch' ? (i < 3 ? 0 : i - 2) : i - 1;
-            const parent = list[at], child = list[i], entries = ordinary.get(parent); C.collision(entries, child.name); entries.push({ name: child.name, kind: 'layer', child }); plans.push([child, parent]);
+            const parent = list[at], child = list[i], entries = ordinary.get(parent);
+            const entry = layerEntries.get(child) || { name: child.name, kind: 'layer', child };
+            C.collision(entries, entry.name);
+            entries.push(entry);
+            plans.push([child, parent]);
         }
         for (const n of list) { n.entries = ordinary.get(n); n.parent = null; delete n.canvasBelowParent; C.dirty(n); }
         for (const [n, parent] of plans) n.parent = parent;
