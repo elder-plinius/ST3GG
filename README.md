@@ -279,8 +279,14 @@ Run the focused ZIP-comment regression checks with `node test_polyglot_comments.
 Imports discover readable nested PNG/JPEG + ZIP files. Archive-only edits retain
 unchanged carrier bytes and ordinary file contents; child changes rebuild outward.
 Opaque archive entries are preserved with partial validation. ZIP32 constraints,
-unsupported ZIP64/split archives and actual browser allocation failures are reported
-without arbitrary nesting or file-size caps. The size breakdown attributes carrier,
+unsupported ZIP64/split archives and browser allocation failures are reported.
+**Configuration → Browser processing limits** controls ZIP input size and total
+expanded data across nested layers, plus expanded PNG metadata per block and per
+scan in Analyze. The defaults are 1 GiB per ZIP input, 2 GiB of expanded ZIP
+data, 64 MiB per metadata block and 256 MiB across an inspection. Changes apply
+to the next operation. If import hits a limit, the existing workspace stays open.
+Analyze retains available findings and marks the report as partial.
+The size breakdown attributes carrier,
 contained-file, nested-output and ZIP overhead contributions without double-counting.
 
 This handoff is for user-led interactive testing. Syntax checks and targeted

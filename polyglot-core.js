@@ -102,30 +102,45 @@
         throw new Error('The carrier image’s end marker is missing.');
     }
 
-    async function unpack(raw, signal) {
+    const importLimits = Object.freeze({ fileBytes: 1024 ** 3, expandedBytes: 2 * 1024 ** 3 });
+    class ImportLimitError extends Error {}
+    const limitMessage = (scope, bytes) => scope + " exceeds the " + (bytes / (1024 ** 2)) + " MiB limit in Configuration.";
+
+    async function unpack(raw, signal, budget) {
         check(signal);
         if (raw.flags & 1) throw new Error('Encrypted ZIP entry: original compressed bytes retained; extraction is unavailable.');
         let bytes;
-        if (raw.method === 0) bytes = raw.packed.slice();
-        else if (raw.method === 8) {
+        if (raw.method === 0) {
+            budget?.consume(raw.packed.length);
+            bytes = raw.packed.slice();
+        } else if (raw.method === 8) {
+            budget?.check(raw.size);
             const reader = new Blob([raw.packed]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
             const chunks = []; let total = 0;
+            const cancel = () => { void reader.cancel().catch(() => {}); };
+            signal?.addEventListener('abort', cancel, { once: true });
             try {
                 while (true) {
                     check(signal);
                     const { value, done } = await reader.read();
+                    check(signal);
                     if (done) break;
+                    budget?.consume(value.length);
                     total += value.length;
                     if (total > raw.size) throw new Error('Inflated entry exceeds its declared size.');
                     chunks.push(value);
                 }
-            } catch (error) { await reader.cancel(); throw error; }
+            } finally {
+                signal?.removeEventListener('abort', cancel);
+                await reader.cancel().catch(() => {});
+                reader.releaseLock();
+            }
             bytes = concat(chunks);
         } else throw new Error(`ZIP compression method ${raw.method} is unsupported; original bytes retained.`);
         if (bytes.length !== raw.size || crc(bytes) !== raw.crc) throw new Error('ZIP size or CRC validation failed; original compressed bytes retained.');
         return bytes;
     }
-    async function readZip(bytes, signal) {
+    async function readZip(bytes, signal, budget) {
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         const u16 = n => view.getUint16(n, true), u32 = n => view.getUint32(n, true);
         const end = zipEnd(bytes, view);
@@ -156,17 +171,13 @@
                 throw new Error(`Invalid local ZIP header for ${name}.`);
             ranges.push([local, dataEnd]);
             prefixEnd = Math.min(prefixEnd, local);
-            const raw = { flags, method, size, crc: u32(pos + 16), packed: bytes.slice(dataStart, dataEnd),
+            const raw = { flags, method, size, crc: u32(pos + 16), packed: bytes.subarray(dataStart, dataEnd),
                 time: u16(pos + 12), date: u16(pos + 14), attrs: u32(pos + 38),
                 version: u16(pos + 6),
                 localExtra: bytes.slice(local + 30 + u16(local + 26), dataStart),
                 centralExtra: bytes.slice(pos + 46 + nl, pos + 46 + nl + xl),
                 commentBytes: bytes.slice(pos + 46 + nl + xl, pos + 46 + nl + xl + cl) };
             const entry = { name, raw, commentBytes: raw.commentBytes, bytes: null, issue: '', kind: name.endsWith('/') ? 'folder' : 'file' };
-            {
-                try { entry.bytes = await unpack(raw, signal); }
-                catch (error) { check(signal); entry.issue = error.message; }
-            }
             entries.push(entry);
             pos += 46 + nl + xl + cl;
             if (i % 16 === 0) await tick();
@@ -174,6 +185,17 @@
         if (pos !== end) throw new Error('ZIP directory size does not match its entries.');
         ranges.sort((a, b) => a[0] - b[0]);
         if (ranges.some((r, i) => i && r[0] < ranges[i - 1][1])) throw new Error('Overlapping ZIP entries are unsupported.');
+        for (const [index, entry] of entries.entries()) {
+            check(signal);
+            entry.raw.packed = entry.raw.packed.slice();
+            try { entry.bytes = await unpack(entry.raw, signal, budget); }
+            catch (error) {
+                check(signal);
+                if (error instanceof ImportLimitError) throw error;
+                entry.issue = error.message;
+            }
+            if (index % 16 === 0) await tick();
+        }
         return { image: bytes.slice(0, prefixEnd), entries, commentBytes: bytes.slice(end + 22) };
     }
     async function writeZip(entries, prefix = new Uint8Array(), signal, commentBytes = empty) {
@@ -242,30 +264,39 @@
         for (let n = node; n; n = n.parent) names.push(n.name);
         return names.reverse().join(' → ');
     }
-    async function open(bytes, name, validateImage, signal, progress = () => {}) {
+    async function open(bytes, name, validateImage, signal, progress = () => {}, bounds = importLimits) {
+        if (bytes.length > bounds.fileBytes) throw new ImportLimitError(limitMessage("This file", bounds.fileBytes));
+        let expanded = 0;
+        const checkBudget = size => {
+            if (size > bounds.expandedBytes - expanded) throw new ImportLimitError(limitMessage("Expanded ZIP data", bounds.expandedBytes));
+        };
+        const budget = {
+            check: checkBudget,
+            consume(size) { checkBudget(size); expanded += size; }
+        };
         const root = layer(name), queue = [{ node: root, bytes }];
         while (queue.length) {
             check(signal);
             const item = queue.shift(), node = item.node;
             progress(`Inspecting ${layerPath(node)}`);
             if (!format(item.bytes)) throw new Error(`${node.name}: only PNG and JPEG carriers are supported.`);
-            await validateImage(item.bytes);
-            const zip = await readZip(item.bytes, signal);
-            if (!zip.image.length) throw new Error(`${node.name}: missing image prefix.`);
-            await validateImage(zip.image);
+            const zip = item.zip || await readZip(item.bytes, signal, budget);
+            if (!zip.image.length) throw new Error(node.name + ": missing image prefix.");
+            if (!item.zip) await validateImage(zip.image);
             node.image = zip.image; node.original = item.bytes; node.entries = zip.entries; node.commentBytes = zip.commentBytes; node.dirty = false;
             node.validation = 'Imported image and ZIP directory readable; image payload unverified.';
             for (const entry of node.entries) {
                 if (entry.kind === 'folder' || !entry.bytes || !format(entry.bytes)) continue;
                 try {
                     // A readable directory AND a valid image prefix are required, not a signature match.
-                    const nested = await readZip(entry.bytes, signal);
+                    const nested = await readZip(entry.bytes, signal, budget);
                     await validateImage(nested.image);
                     const child = layer(entry.name, nested.image);
                     child.parent = node; entry.child = child; entry.kind = 'layer';
-                    queue.push({ node: child, bytes: entry.bytes });
+                    queue.push({ node: child, bytes: entry.bytes, zip: nested });
                 } catch (error) {
                     check(signal);
+                    if (error instanceof ImportLimitError) throw error;
                     entry.issue = `Ordinary image / no inspectable nested ZIP: ${error.message}`;
                 }
             }
@@ -328,5 +359,5 @@
         }
         return results.get(root);
     }
-    global.PolyCore = { limits, tick, check, equal, crc, path, collision, concat, format, hasImageArchive, carrierImage, unpack, readZip, writeZip, layer, dirty, open, build };
+    global.PolyCore = { limits, importLimits, tick, check, equal, crc, path, collision, concat, format, hasImageArchive, carrierImage, unpack, readZip, writeZip, layer, dirty, open, build };
 })(globalThis);

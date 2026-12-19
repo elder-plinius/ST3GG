@@ -51,6 +51,7 @@
         for(const url of urls)URL.revokeObjectURL(url);urls.length=0;
         const root=$('inspection-results');root.hidden=false;root.dataset.status='complete';root.dataset.file=model.name;
         $('inspection-status').textContent=`${model.name} · ${model.format} · ${formatSize(model.size)}`;
+        if (model.partial) $('inspection-status').textContent += ' · Partial inspection';
         const facts=$('file-structure-result');facts.replaceChildren();
         const list=element('dl',undefined,'inspection-fields');
         const values={'File type':model.format,'File size':`${model.size.toLocaleString()} bytes`,'Container end':model.endOffset===null?'Not determined':`Byte ${model.endOffset.toLocaleString()}`,'Appended data':model.appendedBytes===null?'Not determined':`${model.appendedBytes.toLocaleString()} bytes`};
@@ -79,17 +80,24 @@
         if(!tree.children.length)tree.append(element('p','No supported metadata records or byte-signature indicators were found.'));
         $('inspection-export').disabled=false;
     }
-    function result(file,bytes,signal) {
-        if(cache.has(file))return cache.get(file);
-        const promise=(async()=>ST3GGInspection.scan(bytes||new Uint8Array(await file.arrayBuffer()),{name:file.name,signal}))();
-        cache.set(file,promise);promise.catch(()=>cache.delete(file));return promise;
+    const getLimits = () => window.ST3GGProcessingLimits?.get().analyze || ST3GGInspection.metadataLimits;
+    const limitKey = limits => limits.blockBytes + ":" + limits.scanBytes;
+    function result(file, bytes, signal, limits = getLimits()) {
+        const key = limitKey(limits), cached = cache.get(file);
+        if (cached?.key === key) return cached.promise;
+        const promise = (async () => ST3GGInspection.scan(bytes || new Uint8Array(await file.arrayBuffer()), { name: file.name, signal, limits }))();
+        const record = { key, promise };
+        cache.set(file, record);
+        promise.catch(() => { if (cache.get(file) === record) cache.delete(file); });
+        return promise;
     }
     async function inspect(file,bytes) {
-        if(current?.file===file)return current.promise;
+        const limits = getLimits(), key = limitKey(limits);
+        if (current?.file === file && current.key === key) return current.promise;
         controller?.abort();controller=new AbortController();const request=++revision;
         const root=$('inspection-results');root.hidden=false;root.dataset.status='loading';root.dataset.file=file.name;
         $('inspection-status').textContent=`Inspecting ${file.name}…`;$('metadata-tree').replaceChildren();$('metadata-overview').replaceChildren();$('file-structure-result').textContent='Reading file structure…';$('inspection-export').disabled=true;$('inspection-issues').hidden=true;
-        const promise=result(file,bytes,controller.signal);current={file,promise,model:null};
+        const promise = result(file, bytes, controller.signal, limits); current = { file, key, promise, model: null };
         try{const model=await promise;if(request!==revision)return model;current.model=model;render(model);state.analysisInspection=model;return model;}
         catch(error){if(error.name==='AbortError')return null;if(request===revision){root.dataset.status='error';$('inspection-status').textContent=`Could not inspect ${file.name}: ${error.message}`;current=null;}return null;}
     }

@@ -156,12 +156,12 @@
             return { bytes, status: `${node.settings.method} payload decoded and byte-verified (${data.length} bytes).` };
         }
     };
-    async function busy(fn) {
+    async function busy(fn, { rethrow = false } = {}) {
         if (controller) return;
         controller = new AbortController(); $('poly-controls').disabled = true; $('poly-cancel').disabled = false; $('poly-cancel').hidden = false;
         window.PolyFlow?.setBusy(true);
         try { return await fn(controller.signal); }
-        catch (error) { status(error.message); window.PolyFlow?.error(error.message); }
+        catch (error) { status(error.message); window.PolyFlow?.error(error.message); if (rethrow) throw error; }
         finally { controller = null; $('poly-controls').disabled = false; $('poly-cancel').disabled = true; $('poly-cancel').hidden = true; window.PolyFlow?.setBusy(false); render(); }
     }
     function owner() { return selected.node; }
@@ -571,13 +571,16 @@
     async function importFile(file, { replace = false } = {}) {
         if (projectHasContent() && !replace && !confirm('Replace the current workspace with this image? Download any work you want to keep first.')) return;
         const imported = await busy(async signal => {
-            const imported = await C.open(await bytesOf(file), file.name, canvasOf, signal, status);
+            const limits = window.ST3GGProcessingLimits?.get().zip || C.importLimits;
+            const maxMiB = limits.fileBytes / (1024 ** 2);
+            if (file.size > limits.fileBytes) throw new Error("This file exceeds the " + maxMiB + " MiB limit in Configuration.");
+            const imported = await C.open(await bytesOf(file), file.name, canvasOf, signal, status, limits);
             C.check(signal);
             root = imported; selected = { node: root }; demo = null; layerView = 'archive'; $('poly-demo-picker').open = false;
             window.PolyFlow?.projectLoaded();
             status('Opened image and archive. Existing image bytes are preserved.');
             return imported;
-        });
+        }, { rethrow: replace });
         if (replace && !imported) throw new Error('The workspace could not be opened. Check its import message and try again.');
         return imported;
     }

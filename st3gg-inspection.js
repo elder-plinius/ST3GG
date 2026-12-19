@@ -5,14 +5,48 @@
     const hex = bytes => Array.from(bytes.subarray(0,64),b=>b.toString(16).padStart(2,'0')).join(' ');
     const categories = { exif:'EXIF', iptc:'IPTC / Photoshop', xmp:'XMP', png:'PNG chunks', jpeg:'JPEG segments', icc:'ICC profiles', thumbnail:'Thumbnails', hidden:'Hidden-data indicators', format:'Format details' };
     const check = signal => { if(signal?.aborted) throw new DOMException('Inspection superseded','AbortError'); };
-    async function scan(bytes, { name = 'file', signal } = {}) {
+    const metadataLimits = Object.freeze({ blockBytes: 64 * 1024 ** 2, scanBytes: 256 * 1024 ** 2 });
+    async function scan(bytes, { name = 'file', signal, limits = metadataLimits } = {}) {
         const view = new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
         const u16 = (at,little=false) => view.getUint16(at,little), u32 = (at,little=false) => view.getUint32(at,little);
         const model = { name, size:bytes.length, format:'Unknown', endOffset:null, appendedBytes:null, categories:Object.fromEntries(Object.entries(categories).map(([id,title])=>[id,{title,records:[]}])), issues:[] };
         const issue = text => model.issues.push(text);
         const add = (category,group,title,fields={},extra={}) => { const record={group,title,fields,...extra};model.categories[category].records.push(record);return record; };
         const zero = (data,start) => { const end=data.indexOf(0,start);if(end<0)throw new Error('Missing text-field terminator');return end; };
-        const inflate = async data => { check(signal);const result=new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());check(signal);return result; };
+        let expanded = 0;
+        function exceed(scope, bytes) {
+            model.partial = true;
+            throw new Error(scope + " exceeds the " + (bytes / (1024 ** 2)) + " MiB limit in Configuration.");
+        }
+        const inflate = async data => {
+            check(signal);
+            if (expanded >= limits.scanBytes) exceed("Expanded metadata", limits.scanBytes);
+            const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
+            const cancel = () => { void reader.cancel().catch(() => {}); };
+            signal?.addEventListener('abort', cancel, { once: true });
+            const chunks = [];
+            let size = 0;
+            try {
+                while (true) {
+                    const { value, done } = await reader.read();
+                    check(signal);
+                    if (done) break;
+                    expanded += value.length;
+                    size += value.length;
+                    if (expanded > limits.scanBytes) exceed("Expanded metadata", limits.scanBytes);
+                    if (size > limits.blockBytes) exceed("This metadata block", limits.blockBytes);
+                    chunks.push(value);
+                }
+            } finally {
+                signal?.removeEventListener('abort', cancel);
+                await reader.cancel().catch(() => {});
+                reader.releaseLock();
+            }
+            const result = new Uint8Array(size);
+            let offset = 0;
+            for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length; }
+            return result;
+        };
         const safe = async (label,run) => { try { await run(); } catch(error) { if(error.name==='AbortError')throw error;issue(`${label}: ${error.message}`); } };
         function textIndicator(text,offset,label) {
             const base64=text.match(/(?:^|[^A-Za-z0-9+/])([A-Za-z0-9+/]{48,}={0,2})(?:$|[^A-Za-z0-9+/=])/);
@@ -151,5 +185,5 @@
         for(const [title,pattern]of signatures){let at=1;while((at=bytes.indexOf(pattern[0],at))>=0){if(pattern.every((b,i)=>bytes[at+i]===b))add('hidden',title+' signatures',title,{'Byte offset':at,'Evidence':'Byte signature match; format and payload are not verified.'});at++;}check(signal);}
         return model;
     }
-    window.ST3GGInspection = Object.freeze({ scan, categories });
+    window.ST3GGInspection = Object.freeze({ scan, metadataLimits, categories });
 })();
