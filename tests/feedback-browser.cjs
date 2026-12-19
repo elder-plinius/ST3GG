@@ -57,20 +57,47 @@ const path = require('node:path');
         await cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
         await cdp('Page.navigate',{url:'http://127.0.0.1:8775/index.html?v=20261105-feedback1'});
         await wait('document.readyState==="complete" && !!window.ST3GGModelPricing && !!window.PolyFlow');
-        await evaluate(`window.realFetch=window.fetch;window.modelFetches=0;window.recommendedId=document.querySelector('#aiagent-model option').value;window.testModels=[{id:recommendedId,name:'Priced recommended model',architecture:{input_modalities:['image','text'],output_modalities:['text']},pricing:{prompt:'0.0000025',completion:'0.00001'}},{id:'fixture/free',name:'Free model',architecture:{input_modalities:['image'],output_modalities:['text']},pricing:{prompt:'0',completion:'0'}},{id:'fixture/unknown',name:'No price supplied',architecture:{input_modalities:['image'],output_modalities:['text']}},{id:'fixture/image',name:'Image model',architecture:{output_modalities:['image']},pricing:{prompt:'0.000001',completion:'0.000004'}}];window.fetch=async(url,options)=>{if(String(url).startsWith('https://openrouter.ai/api/v1/')&&String(url).includes('models')){modelFetches++;return new Response(JSON.stringify({data:testModels}),{status:200,headers:{'Content-Type':'application/json'}});}return realFetch(url,options);};document.querySelector('.tabs [data-tab=configuration]').click();document.getElementById('planning-model').focus()`);
+        await evaluate(`window.realFetch = window.fetch;
+            window.recommendedId = document.querySelector('#aiagent-model option').value;
+            window.imageModelId = document.getElementById('aiagent-image-model').value;
+            const imageModel = { id: imageModelId, name: 'Image model', architecture: { output_modalities: ['image'] } };
+            const pricedImage = { ...imageModel, pricing: { prompt: '0.000001', completion: '0', image_output: '0.000004' } };
+            const catalog = [
+                { id: recommendedId, name: 'Priced recommended model', architecture: { input_modalities: ['image', 'text'], output_modalities: ['text'] }, pricing: { prompt: '0.0000025', completion: '0.00001' } },
+                { id: 'fixture/free', name: 'Free model', architecture: { input_modalities: ['image'], output_modalities: ['text'] }, pricing: { prompt: '0', completion: '0' } },
+                { id: 'fixture/unknown', name: 'No price supplied', architecture: { input_modalities: ['image'], output_modalities: ['text'] } },
+                { id: 'fixture/text', name: 'Text-only model', architecture: { input_modalities: ['text'], output_modalities: ['text'] } },
+                imageModel
+            ];
+            const catalogs = {
+                '/api/v1/models': catalog,
+                '/api/v1/images/models': [imageModel],
+                '/api/v1/models?output_modalities=image': [pricedImage, { ...pricedImage, id: 'fixture/chat-only-image' }]
+            };
+            window.fetch = async (url, options) => {
+                const requested = new URL(url, location.href);
+                const data = catalogs[requested.pathname + requested.search];
+                if (requested.origin === 'https://openrouter.ai' && data) return Response.json({ data });
+                return realFetch(url, options);
+            };
+            document.querySelector('.tabs [data-tab=configuration]').click();
+            document.getElementById('planning-model').focus()`);
         await wait('document.querySelectorAll("#planning-model-options [role=option]").length===3');
+        await wait('document.getElementById("aiagent-custom-model-count").textContent === "4 models available" && document.getElementById("aiagent-image-model-count").textContent === "1 model available"');
+        await check('[...document.querySelectorAll("#configuration-panel .agent-model-input-row")].length === 3 && [...document.querySelectorAll("#configuration-panel .agent-model-input-row")].every(row => row.children[0].matches("input[role=combobox]") && row.children[1].matches(".agent-model-refresh")) && document.getElementById("planning-model-count").textContent === "3 models available"', 'All Configuration pickers share inline refresh and show their filtered catalog counts');
+        await check('document.getElementById("aiagent-custom-model-price").textContent.includes("Input $2.5 · Output $10") && document.getElementById("aiagent-image-model-price").textContent.includes("Image output $4")', 'Default analysis and image choices show prices without opening their menus');
         await check('document.querySelector("#planning-model-options [role=option] .agent-model-price").textContent==="Input $2.5 · Output $10 / 1M tokens (USD)"','Planning menu shows separate catalog input/output prices beside the model');
         await check('[...document.querySelectorAll("#planning-model-options [role=option]")].find(b=>b.dataset.modelId==="fixture/free").querySelector(".agent-model-price").textContent.includes("Input $0 · Output $0")','Explicit zero rates remain zero-priced');
         await check('[...document.querySelectorAll("#planning-model-options [role=option]")].find(b=>b.dataset.modelId==="fixture/unknown").querySelector(".agent-model-price").textContent.includes("Unavailable")','Missing prices are not presented as free');
         await screenshot('13-planning-token-prices.png');
         await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});
         await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
-        await check('document.getElementById("planning-model").value===recommendedId && document.getElementById("planning-model").getAttribute("aria-expanded")==="false" && document.querySelector("#planning-model").closest(".form-group").querySelector(".workflow-model-price").textContent.includes("Output $10")','Keyboard selection retains the model ID and visible selected rates');
+        await check('document.getElementById("planning-model").value===recommendedId && document.getElementById("planning-model").getAttribute("aria-expanded")==="false" && document.getElementById("planning-model-price").textContent.includes("Output $10")','Keyboard selection retains the model ID and visible selected rates');
         await evaluate('document.getElementById("planning-model").value="fixture/manual";document.getElementById("planning-model").dispatchEvent(new Event("input"))');
-        await check('document.getElementById("planning-model").value==="fixture/manual" && document.querySelector("#planning-model").closest(".form-group").querySelector(".workflow-model-price").textContent.includes("Unavailable")','Manual model IDs stay usable without fabricated rates');
+        await check('document.getElementById("planning-model").value==="fixture/manual" && document.getElementById("planning-model-price").textContent.includes("Unavailable")','Manual model IDs stay usable without fabricated rates');
         await evaluate('document.getElementById("aiagent-image-model").focus()');
         await wait('!!document.querySelector("#aiagent-image-model-options [role=option]")');
-        await check('document.querySelector("#aiagent-image-model-options .agent-model-price").textContent==="Input $1 · Output $4 / 1M tokens (USD)"','Image model discovery uses the shared token-pricing display');
+        await check('document.querySelectorAll("#aiagent-image-model-options [role=option]").length === 1 && document.querySelector("#aiagent-image-model-options [role=option]").dataset.modelId === imageModelId && document.querySelector("#aiagent-image-model-options .agent-model-price").textContent==="Text input $1 · Image output $4 / 1M tokens (USD, catalog rates)"','Image pricing is joined by model ID while discovery stays filtered to the Image API');
         await evaluate('document.getElementById("aiagent-custom-model").focus()');
         await wait('!!document.querySelector("#aiagent-model-options .agent-model-price") && document.querySelector("#aiagent-model-options").textContent.includes("$2.5")');
         await check('[...document.querySelectorAll("#aiagent-model-options [role=option]")].find(b=>b.dataset.modelId===recommendedId).querySelector(".agent-model-price").textContent.includes("Output $10")','Analysis model menu retains pricing for recommended catalog entries');

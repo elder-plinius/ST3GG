@@ -85,14 +85,33 @@
         if (model !== undefined) document.getElementById('aiagent-image-model').value = model;
         if (apiKey !== undefined) setKey(apiKey.trim());
     }
-    async function models(signal, kind = 'image') {
-        const key=settings().apiKey;
-        const response = await fetch(`${endpoint}/${kind==='planning'?'models':'images/models'}`, { signal, headers:key?{Authorization:`Bearer ${key}`}:{}});
+    async function modelCatalog(path, signal, key) {
+        const response = await fetch(`${endpoint}/${path}`, { signal, headers: key ? { Authorization: `Bearer ${key}` } : {} });
         if (!response.ok) throw new Error(`Model discovery failed (${response.status}). You can enter a model ID directly.`);
-        const data = await response.json();
-        return (data.data || []).filter(model => model.id && (kind==='planning'
-            ? model.architecture?.input_modalities?.includes('image') && model.architecture?.output_modalities?.includes('text')
-            : model.architecture?.output_modalities?.includes('image')));
+        const { data } = await response.json();
+        if (!Array.isArray(data)) throw new Error('OpenRouter returned an invalid model catalog.');
+        return data.filter(model => typeof model?.id === 'string' && model.id);
+    }
+    async function models(signal, kind = 'image') {
+        const key = kind === 'analysis' ? '' : settings().apiKey;
+        if (kind === 'image') {
+            // The Image API decides eligibility. OpenRouter publishes token prices in a separate catalog.
+            const [images, pricedImages] = await Promise.all([
+                modelCatalog('images/models', signal, key),
+                modelCatalog('models?output_modalities=image', signal).catch(() => [])
+            ]);
+            signal?.throwIfAborted();
+            const prices = new Map(pricedImages.map(model => [model.id, model.pricing]));
+            return images.filter(model => model.architecture?.output_modalities?.includes('image')).map(model => ({
+                ...model, pricing: { ...prices.get(model.id), ...model.pricing }
+            }));
+        }
+        const catalog = await modelCatalog('models', signal, key);
+        if (kind === 'planning') {
+            return catalog.filter(model => model.architecture?.input_modalities?.includes('image') &&
+                model.architecture?.output_modalities?.includes('text'));
+        }
+        return catalog.filter(model => (model.architecture?.output_modalities || ['text']).includes('text'));
     }
     async function generate({ prompt, model, signal, resolution, aspectRatio, size, references = [] }) {
         const configured = settings(), apiKey = configured.apiKey, revision = credentialRevision();

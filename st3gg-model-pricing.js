@@ -9,8 +9,13 @@
             ? '$' + amount.toLocaleString('en-US', { maximumSignificantDigits: 6 })
             : 'Unavailable';
     }
-    function describe(model) {
-        return `Input ${rate(model?.pricing?.prompt)} · Output ${rate(model?.pricing?.completion)} / 1M tokens (USD)`;
+    function describe(model, kind) {
+        const pricing = model?.pricing;
+        if (kind === 'image') {
+            const imageOutput = rate(pricing?.image_output ?? pricing?.image_token);
+            return `Text input ${rate(pricing?.prompt)} · Image output ${imageOutput} / 1M tokens (USD, catalog rates)`;
+        }
+        return `Input ${rate(pricing?.prompt)} · Output ${rate(pricing?.completion)} / 1M tokens (USD)`;
     }
     window.ST3GGModelPricing = Object.freeze({ describe });
 })();
