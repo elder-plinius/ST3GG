@@ -4,6 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
     <title>🥚 STE.GG 🦕</title>
+    <link rel="stylesheet" href="polyglot.css">
+    <link rel="stylesheet" href="st3gg-navigation.css?v=20261106-tabs2">
+    <link rel="stylesheet" href="st3gg-analysis.css?v=20261104-terms1">
+    <link rel="stylesheet" href="st3gg-knowledge.css?v=20261106-navigation1">
+    <link rel="stylesheet" href="st3gg-workflow.css?v=20261219-models1">
+    <link rel="stylesheet" href="st3gg-local-data.css?v=20261207-1">
+    <link rel="stylesheet" href="st3gg-agent-models.css?v=20261219-models1">
+    <link rel="stylesheet" href="polyglot-workspace.css?v=20261218-comment-accent">
     <style>
         :root {
             --primary: #00ff41;
@@ -616,7 +624,10 @@
             white-space: pre;
             display: inline-block;
             margin-bottom: 8px;
-            min-width: 60px;
+            /* Reserve the largest frame so the shared footer never changes size. */
+            width: calc(10ch + 10px);
+            height: calc(5 * 1.15em + 10px);
+            vertical-align: top;
             text-align: center;
             user-select: none;
             -webkit-user-select: none;
@@ -645,8 +656,8 @@
             pointer-events: auto !important;
         }
 
-        /* Unlock-all easter egg trigger (bottom-right corner) */
-        .unlock-all-trigger {
+        /* SPECTER easter egg trigger (bottom-right corner) */
+        .specter-trigger, .polyglot-trigger {
             position: fixed;
             bottom: 0;
             right: 0;
@@ -656,6 +667,9 @@
             background: transparent;
             pointer-events: auto !important;
         }
+
+        /* Same corner hit area, placed at the upper left for Nested polyglots. */
+        .polyglot-trigger { top: 0; left: 0; bottom: auto; right: auto; }
 
         @keyframes unlock-all-flash {
             0% { box-shadow: 0 0 0 0 rgba(255,0,255,0.7); }
@@ -1055,16 +1069,13 @@
             background: linear-gradient(135deg, #ff3333 0%, #990000 100%);
             padding: 10px 20px;
             border-radius: 8px;
-            cursor: pointer;
+            cursor: default;
             z-index: 1000;
             box-shadow: 0 0 30px rgba(255, 0, 0, 0.5);
             transition: all 0.3s ease;
         }
 
-        .godmode-indicator:hover {
-            transform: scale(1.05);
-            box-shadow: 0 0 40px rgba(255, 0, 0, 0.7);
-        }
+
 
         .godmode-indicator .indicator-text {
             color: #fff;
@@ -1072,11 +1083,7 @@
             font-size: 14px;
         }
 
-        .godmode-indicator .indicator-hint {
-            display: block;
-            color: rgba(255, 255, 255, 0.7);
-            font-size: 10px;
-        }
+
 
         .cipher-pattern-input {
             font-family: 'JetBrains Mono', monospace;
@@ -1153,25 +1160,20 @@
             border: 2px solid var(--accent);
             border-radius: 8px;
             padding: 10px 16px;
-            cursor: pointer;
+            cursor: default;
             display: flex;
             align-items: center;
             gap: 10px;
         }
 
-        .matryoshka-indicator:hover {
-            background: rgba(255, 0, 255, 0.2);
-        }
+
 
         .indicator-text {
             color: var(--accent);
             font-weight: bold;
         }
 
-        .indicator-hint {
-            color: #a78bfa;
-            font-size: 10px;
-        }
+
 
         /* Matryoshka results */
         .matryoshka-results {
@@ -1349,87 +1351,9 @@
             }
         }
 
-        /* Metadata Decoder Styles */
-        .metadata-tabs {
-            border-bottom: 1px solid var(--border);
-            padding-bottom: 10px;
-        }
-        .metadata-tab {
-            background: transparent;
-            border: 1px solid var(--border);
-            color: var(--text-muted);
-            font-size: 10px;
-            padding: 4px 8px;
-        }
-        .metadata-tab:hover {
-            background: rgba(255,107,157,0.1);
-            border-color: #ff6b9d;
-        }
-        .metadata-tab.active {
-            background: rgba(255,107,157,0.2);
-            border-color: #ff6b9d;
-            color: #ff6b9d;
-        }
-        .metadata-panel {
-            margin-top: 10px;
-        }
-        .metadata-panel.hidden {
-            display: none;
-        }
-        .metadata-entry {
-            display: flex;
-            border-bottom: 1px solid rgba(255,255,255,0.05);
-            padding: 3px 0;
-        }
-        .metadata-key {
-            color: #00d4ff;
-            min-width: 180px;
-            font-weight: 500;
-        }
-        .metadata-value {
-            color: #e0e0e0;
-            word-break: break-all;
-        }
-        .metadata-warning {
-            color: #ffd43b;
-            background: rgba(255,212,59,0.1);
-            padding: 5px 10px;
-            border-radius: 4px;
-            margin: 5px 0;
-        }
-        .metadata-danger {
-            color: #ff6b6b;
-            background: rgba(255,107,107,0.1);
-            padding: 5px 10px;
-            border-radius: 4px;
-            margin: 5px 0;
-        }
-        .metadata-success {
-            color: #51cf66;
-            background: rgba(81,207,102,0.1);
-            padding: 5px 10px;
-            border-radius: 4px;
-            margin: 5px 0;
-        }
-        .chunk-header {
-            color: #be4bdb;
-            font-weight: bold;
-            margin-top: 10px;
-            padding: 5px;
-            background: rgba(190,77,219,0.1);
-            border-radius: 4px;
-        }
-        .segment-header {
-            color: #ff922b;
-            font-weight: bold;
-            margin-top: 10px;
-            padding: 5px;
-            background: rgba(255,146,43,0.1);
-            border-radius: 4px;
-        }
     </style>
 </head>
-<body>
+<body data-polyglot-theme="gold">
     <div class="container">
         <!-- Header -->
         <header class="header">
@@ -1449,13 +1373,54 @@
             <button class="tab active" data-tab="encode">Encode</button>
             <button class="tab" data-tab="decode">Decode</button>
             <button class="tab" data-tab="analyze">Analyze</button>
-            <button class="tab tab-matryoshka" data-tab="matryoshka" id="matryoshka-tab-btn" style="display: none;">🪆 Nested Stegg</button>
+            <button class="tab" data-tab="polyglot" id="polyglot-tab-btn" style="display: none;">Image + ZIP layers</button>
+            <button class="tab tab-matryoshka" data-tab="matryoshka" id="matryoshka-tab-btn" style="display: none;">Nested image payloads</button>
             <button class="tab tab-godmode" data-tab="godmode" id="godmode-tab-btn" style="display: none;">🧬 SPECTER</button>
-            <button class="tab tab-textlab" data-tab="textlab" id="textlab-tab-btn">Text Lab</button>
+            <button class="tab tab-textlab" data-tab="textlab" id="textlab-tab-btn" style="display: none;">Text Lab</button>
             <button class="tab tab-aiagent" data-tab="aiagent" id="aiagent-tab-btn">Agent</button>
+            <button class="tab" data-tab="configuration" id="configuration-tab-btn">Configuration</button>
+            <button class="tab" data-tab="knowledgebase" id="knowledgebase-tab-btn">Knowledgebase</button>
         </nav>
 
         <!-- Encode Panel -->
+        <section class="panel" id="polyglot-panel">
+            <header class="polyglot-mode-heading">
+                <h1><span aria-hidden="true">◈</span> Nested polyglots <span aria-hidden="true">◈</span></h1>
+                <p>Image is zip containing image that is zip containing image that is zip and so on...</p>
+            </header>
+            <div id="poly-flow"></div>
+            <dialog id="poly-advanced" aria-labelledby="poly-advanced-title">
+            <div class="poly-advanced-header"><div><h2 id="poly-advanced-title">Layer encoding &amp; extraction</h2><p class="text-muted">Configure image encoding, decode payloads, manage archive entries and export ZIPs for the selected layer.</p></div><button type="button" id="poly-close-advanced" class="btn btn-secondary">Back to composition</button></div>
+            <h2>Nested image + ZIP layers</h2>
+            <p class="poly-intro">Compose image + ZIP layers, branch into nested images, and rebuild the complete archive. Start with a demo project or supply your own carrier.</p>
+            <div class="poly-operation">
+                <p id="poly-status" role="status" aria-live="polite">Load a demo, open a polyglot, or create a carrier.</p>
+                <button type="button" class="btn btn-secondary" id="poly-cancel" disabled hidden>Cancel operation</button>
+            </div>
+            <fieldset id="poly-controls">
+                <div class="poly-toolbar">
+                    <button type="button" class="btn btn-secondary" id="poly-new">New workspace</button>
+                    <button type="button" class="btn btn-secondary" id="poly-open">Open polyglot</button>
+                    <button type="button" class="btn btn-secondary" id="poly-show-demos">Load demo…</button>
+                    <button type="button" class="btn" id="poly-build">Build &amp; validate</button>
+                    <button type="button" class="btn btn-secondary" id="poly-download" disabled>Download outer image</button>
+                </div>
+                <details class="poly-demo-picker" id="poly-demo-picker" open>
+                    <summary>Demo projects <span class="poly-note">Editable projects with task flows</span></summary>
+                    <div id="poly-demo-catalog"></div>
+                </details>
+                <section id="poly-demo-guide" aria-label="Active demo flow" hidden></section>
+                <p class="poly-workflow">Carrier <span aria-hidden="true">→</span> Image payload (optional) <span aria-hidden="true">→</span> Archive contents <span aria-hidden="true">→</span> Build &amp; validate <span aria-hidden="true">→</span> Download</p>
+                <div class="poly-layout">
+                    <nav class="poly-tree" id="poly-tree" aria-label="Nested archive contents"></nav>
+                    <div class="poly-detail" id="poly-detail"></div>
+                </div>
+            </fieldset>
+            <p class="poly-note">Tested compatibility: Chrome 155 image decoding, Python zipfile extraction and Pillow image decoding. Other viewers and extractors are not yet verified.</p>
+            <p class="poly-note">PNG/JPEG carriers and ZIP32 stored/deflated entries. No arbitrary size or nesting-depth cap is imposed. Inspect the size map for byte contributions and working-copy estimates. Browser memory and supported archive formats determine what can be processed; failures retain workspace edits. Unsupported compression is retained with partial validation. Drafts and passwords remain in this browser tab. Cancellation takes effect between image operations and archive entries.</p>
+            </dialog>
+            <dialog id="poly-flow-dialog" aria-label="Edit image contents"></dialog>
+        </section>
         <section class="panel active" id="encode-panel">
             <div class="grid">
                 <div class="card" id="encode-carrier-card">
@@ -1520,7 +1485,7 @@
                         <div class="form-group">
                             <label class="form-label">Secret Message</label>
                             <textarea class="form-textarea" id="encode-text" placeholder="Enter your hidden message here..."></textarea>
-                            <div style="margin-top: 8px; display: flex; align-items: center; gap: 12px;">
+                            <div hidden style="margin-top: 8px; display: none; align-items: center; gap: 12px;">
                                 <label class="form-check" style="margin: 0;">
                                     <input type="checkbox" id="zerowidth-toggle" onchange="toggleZeroWidth()">
                                     <span style="font-size: 11px;">Zero-Width Unicode Mode</span>
@@ -1980,6 +1945,7 @@
                             <span id="capacity-percent">0%</span>
                         </div>
                     </div>
+                    <div id="audio-capacity" class="capacity-meter hidden"></div>
                 </div>
             </div>
 
@@ -2342,7 +2308,7 @@
             </div>
 
             <div class="btn-group" style="justify-content: center;">
-                <button class="btn btn-primary" onclick="doAnalyze()">ANALYZE</button>
+                <button class="btn btn-primary" id="analyze-run-btn" onclick="doAnalyze()">ANALYZE</button>
             </div>
 
             <!-- Audio Analysis Section (shown for audio) -->
@@ -2387,6 +2353,28 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Byte inspection uses the same source file as Analyze. -->
+            <section id="inspection-results" class="card inspection-panel" hidden aria-label="File inspection">
+                <div class="analysis-card-heading">
+                    <h2 class="card-title">File inspection</h2>
+                    <a class="analysis-help-link" href="knowledgebase.html#file-inspection" data-knowledge="file-inspection">About file structure</a>
+                </div>
+                <p id="inspection-status" class="inspection-note" role="status" aria-live="polite"></p>
+                <div id="file-structure-result"></div>
+                <details id="inspection-issues" class="inspection-issues" hidden></details>
+                <div class="analysis-card-heading">
+                    <h3>Metadata &amp; hidden-data indicators</h3>
+                    <a class="analysis-help-link" href="knowledgebase.html#metadata" data-knowledge="metadata">Reading these results</a>
+                </div>
+                <div id="metadata-overview" class="inspection-overview" aria-label="Records by category"></div>
+                <div class="result-actions">
+                    <button id="inspection-expand" class="btn btn-sm btn-secondary">Expand all</button>
+                    <button id="inspection-collapse" class="btn btn-sm btn-secondary">Collapse all</button>
+                    <button id="inspection-export" class="btn btn-sm btn-secondary" disabled>Export report</button>
+                </div>
+                <div id="metadata-tree" class="inspection-tree"></div>
+            </section>
 
             <!-- Channel Visualization -->
             <div id="channel-layers-section" class="hidden" style="margin-top: 20px;">
@@ -2519,13 +2507,13 @@
                 <div class="card" style="margin-top: 15px;">
                     <h2 class="card-title">Chi-Square Analysis</h2>
                     <p class="text-muted" style="font-size: 12px; margin-bottom: 10px;">
-                        Statistical detection - red areas have abnormal LSB distribution (likely steg)
+                        Even/odd intensity-pair deviation by region. Colors are inspection cues, not a hidden-data verdict.
                     </p>
                     <canvas id="chisquare-canvas" style="max-width: 100%; border: 1px solid var(--border); background: #000;"></canvas>
                     <div style="display: flex; justify-content: center; gap: 20px; margin-top: 10px; font-size: 12px;">
-                        <span style="color: #51cf66;">■ Normal (χ² &lt; 10)</span>
-                        <span style="color: #ffd43b;">■ Suspicious (10-50)</span>
-                        <span style="color: #ff6b6b;">■ Likely Steg (χ² &gt; 50)</span>
+                        <span style="color: #51cf66;">■ Lower deviation (&lt; 10)</span>
+                        <span style="color: #ffd43b;">■ Intermediate (10–50)</span>
+                        <span style="color: #ff6b6b;">■ Higher deviation (≥ 50)</span>
                     </div>
                 </div>
 
@@ -2533,176 +2521,35 @@
                 <div class="card" style="margin-top: 15px;">
                     <h2 class="card-title">DCT Block Analysis</h2>
                     <p class="text-muted" style="font-size: 12px; margin-bottom: 10px;">
-                        Visualize DCT coefficients - anomalies reveal DCT-based steganography
+                        Decoded 8×8 luma block summaries and a pattern approximation; these are not stored JPEG DCT coefficients.
                     </p>
                     <div class="btn-group mb-2">
                         <button class="btn btn-sm" onclick="setDctView('dc')" id="dct-dc">DC Component</button>
-                        <button class="btn btn-sm btn-secondary" onclick="setDctView('ac')" id="dct-ac">AC Energy</button>
-                        <button class="btn btn-sm btn-secondary" onclick="setDctView('coeff')" id="dct-coeff">Mid-Freq Coeff</button>
+                        <button class="btn btn-sm btn-secondary" onclick="setDctView('ac')" id="dct-ac">Block contrast</button>
+                        <button class="btn btn-sm btn-secondary" onclick="setDctView('coeff')" id="dct-coeff">Mid-Frequency Pattern</button>
                     </div>
                     <canvas id="dct-canvas" style="max-width: 100%; border: 1px solid #be4bdb; background: #000;"></canvas>
                 </div>
 
-                <!-- File Structure Analysis -->
-                <div class="card" style="margin-top: 15px;">
-                    <h2 class="card-title">File Structure Analysis</h2>
-                    <p class="text-muted" style="font-size: 12px; margin-bottom: 10px;">
-                        Check for data hidden after image end marker or in metadata
-                    </p>
-                    <div id="file-structure-result" class="terminal" style="font-size: 11px; max-height: 200px; overflow-y: auto;">
-                        Load a file via the file input to analyze structure...
-                    </div>
-                    <div style="margin-top: 10px;">
-                        <input type="file" id="file-structure-input" accept="image/*" style="display: none;">
-                        <button class="btn btn-sm btn-secondary" onclick="document.getElementById('file-structure-input').click()">
-                            Analyze File Structure
-                        </button>
-                    </div>
-                </div>
+            </div>
+        </section>
 
-                <!-- Universal Metadata Decoder -->
-                <div class="card" style="margin-top: 15px;">
-                    <h2 class="card-title" style="color: #ff6b9d;">🔬 Universal Metadata Decoder</h2>
-                    <p class="text-muted" style="font-size: 12px; margin-bottom: 10px;">
-                        Comprehensive analysis of ALL metadata channels where data could be hidden
-                    </p>
-
-                    <div class="btn-group mb-3">
-                        <button class="btn btn-sm btn-primary" onclick="runUniversalMetadataAnalysis()">
-                            🔍 ANALYZE ALL METADATA
-                        </button>
-                        <button class="btn btn-sm btn-secondary" onclick="exportMetadataReport()">
-                            📋 Export Report
-                        </button>
-                    </div>
-
-                    <!-- Metadata Summary -->
-                    <div id="metadata-summary" class="hidden" style="margin-bottom: 15px; padding: 10px; background: rgba(255,107,157,0.1); border: 1px solid #ff6b9d; border-radius: 4px;">
-                        <div style="font-weight: bold; color: #ff6b9d; margin-bottom: 5px;">📊 Metadata Summary</div>
-                        <div id="metadata-summary-content" style="font-size: 11px;"></div>
-                    </div>
-
-                    <!-- Tabs for different metadata types -->
-                    <div class="metadata-tabs" style="display: flex; gap: 5px; margin-bottom: 10px; flex-wrap: wrap;">
-                        <button class="btn btn-sm metadata-tab active" data-tab="exif" onclick="showMetadataTab('exif')">EXIF</button>
-                        <button class="btn btn-sm metadata-tab" data-tab="iptc" onclick="showMetadataTab('iptc')">IPTC</button>
-                        <button class="btn btn-sm metadata-tab" data-tab="xmp" onclick="showMetadataTab('xmp')">XMP</button>
-                        <button class="btn btn-sm metadata-tab" data-tab="png-chunks" onclick="showMetadataTab('png-chunks')">PNG Chunks</button>
-                        <button class="btn btn-sm metadata-tab" data-tab="jpeg-segments" onclick="showMetadataTab('jpeg-segments')">JPEG Segments</button>
-                        <button class="btn btn-sm metadata-tab" data-tab="icc" onclick="showMetadataTab('icc')">ICC Profile</button>
-                        <button class="btn btn-sm metadata-tab" data-tab="thumbnail" onclick="showMetadataTab('thumbnail')">Thumbnails</button>
-                        <button class="btn btn-sm metadata-tab" data-tab="hidden" onclick="showMetadataTab('hidden')">Hidden Data</button>
-                    </div>
-
-                    <!-- EXIF Data -->
-                    <div id="metadata-exif" class="metadata-panel">
-                        <h3 style="color: #00d4ff; font-size: 12px; margin-bottom: 8px;">📷 EXIF Data (Exchangeable Image File Format)</h3>
-                        <p class="text-muted" style="font-size: 10px; margin-bottom: 8px;">
-                            Camera info, GPS, timestamps, MakerNotes - common hiding spots for data
-                        </p>
-                        <div id="exif-result" class="terminal" style="font-size: 11px; max-height: 300px; overflow-y: auto;">
-                            Click "ANALYZE ALL METADATA" to extract EXIF data...
-                        </div>
-                    </div>
-
-                    <!-- IPTC Data -->
-                    <div id="metadata-iptc" class="metadata-panel hidden">
-                        <h3 style="color: #ffd43b; font-size: 12px; margin-bottom: 8px;">📰 IPTC Data (International Press Telecommunications Council)</h3>
-                        <p class="text-muted" style="font-size: 10px; margin-bottom: 8px;">
-                            News/press metadata - captions, keywords, credits - can contain hidden text
-                        </p>
-                        <div id="iptc-result" class="terminal" style="font-size: 11px; max-height: 300px; overflow-y: auto;">
-                            Click "ANALYZE ALL METADATA" to extract IPTC data...
-                        </div>
-                    </div>
-
-                    <!-- XMP Data -->
-                    <div id="metadata-xmp" class="metadata-panel hidden">
-                        <h3 style="color: #51cf66; font-size: 12px; margin-bottom: 8px;">📦 XMP Data (Extensible Metadata Platform)</h3>
-                        <p class="text-muted" style="font-size: 10px; margin-bottom: 8px;">
-                            Adobe XML metadata - extensible, can contain arbitrary data in custom namespaces
-                        </p>
-                        <div id="xmp-result" class="terminal" style="font-size: 11px; max-height: 300px; overflow-y: auto;">
-                            Click "ANALYZE ALL METADATA" to extract XMP data...
-                        </div>
-                    </div>
-
-                    <!-- PNG Chunks -->
-                    <div id="metadata-png-chunks" class="metadata-panel hidden">
-                        <h3 style="color: #be4bdb; font-size: 12px; margin-bottom: 8px;">🧱 PNG Chunks (All Types)</h3>
-                        <p class="text-muted" style="font-size: 10px; margin-bottom: 8px;">
-                            Critical & ancillary chunks: tEXt, zTXt, iTXt, eXIf, iCCP, tIME, pHYs, sPLT, hIST, etc.
-                        </p>
-                        <div id="png-chunks-result" class="terminal" style="font-size: 11px; max-height: 300px; overflow-y: auto;">
-                            Click "ANALYZE ALL METADATA" to parse PNG chunks...
-                        </div>
-                    </div>
-
-                    <!-- JPEG Segments -->
-                    <div id="metadata-jpeg-segments" class="metadata-panel hidden">
-                        <h3 style="color: #ff922b; font-size: 12px; margin-bottom: 8px;">📍 JPEG Segments (APP Markers & Comments)</h3>
-                        <p class="text-muted" style="font-size: 10px; margin-bottom: 8px;">
-                            APP0-APP15 markers, COM comments, DQT/DHT tables - each can hide data
-                        </p>
-                        <div id="jpeg-segments-result" class="terminal" style="font-size: 11px; max-height: 300px; overflow-y: auto;">
-                            Click "ANALYZE ALL METADATA" to parse JPEG segments...
-                        </div>
-                    </div>
-
-                    <!-- ICC Profile -->
-                    <div id="metadata-icc" class="metadata-panel hidden">
-                        <h3 style="color: #339af0; font-size: 12px; margin-bottom: 8px;">🎨 ICC Color Profile</h3>
-                        <p class="text-muted" style="font-size: 10px; margin-bottom: 8px;">
-                            Color management profiles - can be bloated to hide data or replaced entirely
-                        </p>
-                        <div id="icc-result" class="terminal" style="font-size: 11px; max-height: 300px; overflow-y: auto;">
-                            Click "ANALYZE ALL METADATA" to analyze ICC profile...
-                        </div>
-                    </div>
-
-                    <!-- Thumbnails -->
-                    <div id="metadata-thumbnail" class="metadata-panel hidden">
-                        <h3 style="color: #20c997; font-size: 12px; margin-bottom: 8px;">🖼️ Embedded Thumbnails</h3>
-                        <p class="text-muted" style="font-size: 10px; margin-bottom: 8px;">
-                            EXIF thumbnails can be different from main image - classic mismatch attack
-                        </p>
-                        <div id="thumbnail-result" style="font-size: 11px;">
-                            <div id="thumbnail-preview" style="margin-bottom: 10px;"></div>
-                            <div id="thumbnail-info" class="terminal" style="max-height: 150px; overflow-y: auto;">
-                                Click "ANALYZE ALL METADATA" to extract thumbnails...
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Hidden Data Detection -->
-                    <div id="metadata-hidden" class="metadata-panel hidden">
-                        <h3 style="color: #ff6b6b; font-size: 12px; margin-bottom: 8px;">🚨 Hidden Data & Anomalies</h3>
-                        <p class="text-muted" style="font-size: 10px; margin-bottom: 8px;">
-                            Suspicious patterns: oversized fields, unusual encodings, embedded files, padding abuse
-                        </p>
-                        <div id="hidden-result" class="terminal" style="font-size: 11px; max-height: 300px; overflow-y: auto;">
-                            Click "ANALYZE ALL METADATA" to scan for hidden data...
-                        </div>
-                    </div>
-                </div>
-
-                <!-- GIF/WebP/BMP Specific -->
-                <div class="card" style="margin-top: 15px;">
-                    <h2 class="card-title" style="color: #74c0fc;">📁 Format-Specific Metadata</h2>
-                    <p class="text-muted" style="font-size: 12px; margin-bottom: 10px;">
-                        GIF extensions, WebP chunks, BMP headers, and other format-specific hiding spots
-                    </p>
-                    <div id="format-specific-result" class="terminal" style="font-size: 11px; max-height: 250px; overflow-y: auto;">
-                        Load an image to analyze format-specific metadata...
-                    </div>
-                </div>
+        <section class="panel" id="knowledgebase-panel" aria-label="Knowledgebase">
+            <h1 class="card-title">Knowledgebase</h1>
+            <div class="knowledge-layout">
+                <aside class="knowledge-sidebar">
+                    <label for="knowledge-search">Find a topic</label>
+                    <input id="knowledge-search" type="search" placeholder="Search guides and acronyms">
+                    <nav id="knowledge-nav" aria-label="Knowledgebase topics"></nav>
+                </aside>
+                <main id="knowledge-content"></main>
             </div>
         </section>
 
         <!-- Matryoshka Panel (Hidden Tab) -->
         <section class="panel" id="matryoshka-panel">
             <div class="matryoshka-header">
-                <h1 class="matryoshka-main-title">🪆 NESTED STEGG 🪆</h1>
+                <h1 class="matryoshka-main-title">NESTED IMAGE PAYLOADS</h1>
                 <p class="matryoshka-main-subtitle">Multi-Layer Steganography</p>
             </div>
 
@@ -3166,29 +3013,24 @@
             </div>
         </section>
 
-        <!-- AI Agent Panel -->
-        <section class="panel" id="aiagent-panel">
-            <div class="grid">
-                <div class="card">
-                    <h2 class="card-title" style="color: #8b9dc3;">🤖 AI Steg Analysis Agent</h2>
-                    <p class="text-muted" style="font-size: 11px; margin-bottom: 16px;">
-                        An autonomous AI agent that can both reveal hidden data and conceal secrets using all known steganography techniques.
-                        Powered by OpenRouter - intelligently tests every decoding method for the uploaded file type.
-                    </p>
-
+        <!-- Configuration Panel -->
+        <section class="panel" id="configuration-panel">
+            <div class="card">
+                <h2 class="card-title">Configuration</h2>
                     <div class="form-group">
-                        <label>OpenRouter API Key</label>
+                        <label for="aiagent-api-key">OpenRouter API Key</label>
+                        <div id="aiagent-openrouter-auth"></div>
                         <div style="display: flex; gap: 8px;">
                             <input type="password" id="aiagent-api-key" class="input" placeholder="sk-or-..." style="flex: 1;">
                             <button class="btn btn-secondary btn-sm" onclick="toggleApiKeyVisibility()" id="aiagent-key-toggle">👁</button>
                         </div>
                         <div class="text-muted" style="font-size: 10px; margin-top: 4px;">
-                            Get your key at <a href="https://openrouter.ai/keys" target="_blank" style="color: var(--secondary);">openrouter.ai/keys</a>
+                            Or paste a key from <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer" style="color: var(--secondary);">openrouter.ai/keys</a>. This browser remembers your key. Disconnect clears it across tabs.
                         </div>
                     </div>
 
                     <div class="form-group">
-                        <label>Model</label>
+                        <label>Analysis / Agent model</label>
                         <select id="aiagent-model" class="select" onchange="toggleCustomModel()">
                             <option value="anthropic/claude-opus-4.6" selected>Claude Opus 4.6 (Recommended)</option>
                             <option value="anthropic/claude-sonnet-4.6">Claude Sonnet 4.6</option>
@@ -3203,6 +3045,29 @@
                             Any model ID from <a href="https://openrouter.ai/models" target="_blank" style="color: var(--secondary);">openrouter.ai/models</a> — including free models
                         </div>
                     </div>
+
+                    <div class="form-group">
+                        <label for="aiagent-image-model">Image generation model</label>
+                        <input type="text" id="aiagent-image-model" class="input" value="google/gemini-2.5-flash-image" placeholder="OpenRouter image model ID">
+                    </div>
+                    <div class="form-group">
+                        <label for="planning-model">Vision / planning model</label>
+                        <input type="text" class="input" id="planning-model" placeholder="Use the analysis model unless overridden">
+                        <p class="text-muted">Used for image sequence planning. A run may override this choice.</p>
+                    </div>
+                    <p class="workflow-settings-note">Connection and model choices are shared by Agent and image + ZIP layers. Files stay in this browser until you start an AI action.</p>
+            </div>
+        </section>
+
+        <!-- AI Agent Panel -->
+        <section class="panel" id="aiagent-panel">
+            <div class="grid">
+                <div class="card">
+                    <h2 class="card-title" style="color: #8b9dc3;">🤖 AI Steg Analysis Agent</h2>
+                    <p class="text-muted" style="font-size: 11px; margin-bottom: 16px;">
+                        An autonomous AI agent that can both reveal hidden data and conceal secrets using all known steganography techniques.
+                        Powered by OpenRouter - intelligently tests every decoding method for the uploaded file type.
+                    </p>
 
                     <div class="form-group">
                         <label>Agent Mode</label>
@@ -3244,6 +3109,9 @@
                             <button class="btn btn-sm" onclick="generateCarrierImage()" id="aiagent-generate-btn" style="background: #8b5cf6; color: #fff; white-space: nowrap; padding: 6px 12px;">🎨 Generate</button>
                         </div>
                         <div id="aiagent-generate-status" style="display: none; margin-top: 6px; font-size: 11px; color: #8b5cf6;"></div>
+                        <button type="button" class="btn btn-secondary" onclick="document.querySelector('.tabs [data-tab=configuration]').click()">Model settings</button>
+                        <p class="workflow-model-summary"></p>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="ST3GGImageAgent.cancel()">Cancel image generation</button>
                         <img id="aiagent-conceal-preview" class="image-preview hidden">
                         <div id="aiagent-conceal-info" class="image-info"></div>
                     </div>
@@ -3350,19 +3218,20 @@
     <!-- Matryoshka Easter Egg Trigger -->
     <div class="matryoshka-trigger" id="matryoshka-trigger"></div>
 
+    <!-- Nested polyglots Easter Egg Trigger (upper-left corner, triple-click) -->
+    <div class="polyglot-trigger" id="polyglot-trigger"></div>
+    <div class="specter-trigger" id="specter-trigger"></div>
+
     <!-- Unlock All Easter Eggs Trigger (bottom-right corner, triple-click) -->
-    <div class="unlock-all-trigger" id="unlock-all-trigger"></div>
 
     <!-- Matryoshka Mode Indicator (shown when active) -->
-    <div class="matryoshka-indicator hidden" id="matryoshka-indicator" onclick="deactivateMatryoshka()">
+    <div class="matryoshka-indicator hidden" id="matryoshka-indicator" role="status">
         <span class="indicator-text">🪆 NESTED STEGG MODE</span>
-        <span class="indicator-hint">click to deactivate</span>
     </div>
 
     <!-- SPECTER Indicator (shown when active) -->
-    <div class="godmode-indicator hidden" id="godmode-indicator" onclick="deactivateGodmode()">
+    <div class="godmode-indicator hidden" id="godmode-indicator" role="status">
         <span class="indicator-text">🧬 SPECTER ACTIVE</span>
-        <span class="indicator-hint">click to deactivate</span>
     </div>
 
     <!-- Hidden canvas for image processing -->
@@ -5133,6 +5002,7 @@
             extractedData: null,
             extractedFileName: null,
             matryoshkaMode: false,
+            polyglotMode: false,
             matryoshkaDepth: 3,
             matryoshkaCarriers: [],  // List of {canvas, name, width, height}
             matryoshkaDecodeCanvas: null,  // Separate canvas for Matryoshka decode
@@ -6615,6 +6485,7 @@
 
             const preview = document.getElementById('encode-carrier-preview');
             preview.src = canvas.toDataURL('image/png');
+            canvas.toBlob(blob => { if(blob) { ST3GGTransfers.publish('encode.carrier',ST3GGTransfers.artifact({blob,name:'generated-carrier.png',source:'Generated carrier'}));void window.ST3GGSession?.recordGeneration({source:'Local carrier',style:type,width:canvas.width,height:canvas.height,blob,status:'complete',created:Date.now()}); } },'image/png');
             preview.classList.remove('hidden');
 
             document.getElementById('encode-carrier-info').textContent =
@@ -7812,6 +7683,7 @@
         }
 
         function activateTextLab() {
+            textLabUnlocked = true;
             const tabBtn = document.getElementById('textlab-tab-btn');
             if (tabBtn) {
                 tabBtn.style.display = 'inline-block';
@@ -7820,6 +7692,7 @@
                     tabBtn.click();
                 }, 50);
             }
+            document.dispatchEvent(new CustomEvent('st3gg-feature-change'));
             notify('🔤 Text Lab unlocked! Hide messages in plain text.', 'success');
         }
 
@@ -8207,6 +8080,7 @@
 
                 if (result) {
                     document.getElementById('textlab-output').value = result;
+                    ST3GGWorkflow.recordBytes('textlab.encoded', result, 'encoded-text.txt', 'Text Lab');
                     document.getElementById('textlab-stats').textContent = stats;
                     notify('Encoded successfully!', 'success');
                 } else {
@@ -8345,6 +8219,7 @@
 
                 if (result) {
                     document.getElementById('textlab-decode-output').value = result;
+                    ST3GGWorkflow.recordBytes('textlab.decoded', result, 'decoded-message.txt', 'Text Lab');
                     document.getElementById('textlab-decode-stats').textContent = `Decoded ${result.length} chars`;
                     notify('Decoded successfully!', 'success');
                 } else {
@@ -8880,6 +8755,7 @@
         }
 
         function updateCapacity() {
+            if (state.encodeMediaType === 'audio') { updateAudioCapacity(); return; }
             if (!state.carrierCanvas) {
                 document.getElementById('capacity-bytes').textContent = '-- bytes';
                 document.getElementById('capacity-fill').style.width = '0%';
@@ -8965,7 +8841,7 @@
 
         async function doEncode() {
             // Check if we're in audio mode
-            if (state.mediaType === 'audio') {
+            if (state.encodeMediaType === 'audio') {
                 return doAudioEncode();
             }
 
@@ -9075,6 +8951,9 @@
                     document.getElementById('quick-download-btn').classList.remove('hidden');
                     document.getElementById('download-extension').textContent = '.png';
 
+                    state.workflowResultKind = 'image';
+                    document.getElementById('encode-result-preview').classList.remove('hidden');
+                    await ST3GGWorkflow.recordEncoded();
                     notify('PNG Chunk encoding successful!', 'success');
                     return; // Exit early - PNG Chunk handles its own output
                 } else if (method === 'F5') {
@@ -9114,6 +8993,7 @@
                     // Store JPEG result instead of canvas
                     state.encodedResult = null; // Clear canvas result
                     state.encodedJpegResult = stegoJpeg;
+                    state.encodedPngChunkResult = null;
 
                     // Display result
                     const blob = new Blob([stegoJpeg], { type: 'image/jpeg' });
@@ -9126,6 +9006,9 @@
                     document.getElementById('quick-download-btn').classList.remove('hidden');
                     document.getElementById('download-extension').textContent = '.jpg';
 
+                    state.workflowResultKind = 'image';
+                    document.getElementById('encode-result-preview').classList.remove('hidden');
+                    await ST3GGWorkflow.recordEncoded();
                     notify('F5 encoding successful! Output: JPEG', 'success');
                     return; // Exit early - F5 handles its own output
                 } else if (method === 'TEXTOVERLAY') {
@@ -9148,6 +9031,7 @@
                 }
 
                 state.encodedResult = resultCanvas;
+                state.encodedPngChunkResult = null;
                 state.encodedJpegResult = null; // Clear F5 result when using other methods
 
                 document.getElementById('encode-result').classList.remove('hidden');
@@ -9157,45 +9041,18 @@
                 document.getElementById('quick-download-btn').classList.remove('hidden');
                 document.getElementById('download-extension').textContent = '.png';
 
+                state.workflowResultKind = 'image';
+                document.getElementById('encode-result-preview').classList.remove('hidden');
+                await ST3GGWorkflow.recordEncoded();
                 notify('Encoding successful! Output: PNG (lossless)', 'success');
             } catch (e) {
                 notify(e.message, 'error');
             }
         }
 
-        function downloadResult() {
-            const customName = document.getElementById('download-filename')?.value || 'stego_output';
-
-            // Handle F5 JPEG output
-            if (state.encodedJpegResult) {
-                const blob = new Blob([state.encodedJpegResult], { type: 'image/jpeg' });
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.download = `${customName}.jpg`;
-                link.href = url;
-                link.click();
-                URL.revokeObjectURL(url);
-                return;
-            }
-
-            // Handle PNG Chunk output
-            if (state.encodedPngChunkResult) {
-                const blob = new Blob([state.encodedPngChunkResult], { type: 'image/png' });
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.download = `${customName}.png`;
-                link.href = url;
-                link.click();
-                URL.revokeObjectURL(url);
-                return;
-            }
-
-            if (!state.encodedResult) return;
-
-            const link = document.createElement('a');
-            link.download = `${customName}.png`;
-            link.href = state.encodedResult.toDataURL('image/png');
-            link.click();
+        async function downloadResult() {
+            try { ST3GGTransfers.download(await ST3GGWorkflow.encodedArtifact()); }
+            catch (error) { notify(error.message, 'error'); }
         }
 
         async function doSmartScan() {
@@ -9210,10 +9067,12 @@
                 return;
             }
 
+            const revision = ST3GGWorkflow.decodeInputRevision();
             notify('Scanning all configurations...', 'info');
 
             try {
                 const results = await smartScan(state.decodeCanvas);
+                if (revision !== ST3GGWorkflow.decodeInputRevision()) return;
 
                 let html = '<table class="results-table"><thead><tr>';
                 html += '<th>Config</th><th>Channels</th><th>Bits</th><th>Status</th><th>Conf</th><th>Preview</th>';
@@ -9251,7 +9110,7 @@
                     notify('Scan complete - no obvious text found', 'info');
                 }
             } catch (e) {
-                notify(e.message, 'error');
+                if (revision === ST3GGWorkflow.decodeInputRevision()) notify(e.message, 'error');
             }
         }
 
@@ -9261,8 +9120,12 @@
                 return doAudioDecode();
             }
 
-            if (!state.decodeCanvas) {
-                notify('Please load an image or audio file first', 'error');
+            const { decodeCanvas, decodePngData, decodeJpegData } = state;
+            const revision = ST3GGWorkflow.decodeInputRevision();
+            const isCurrent = () => revision === ST3GGWorkflow.decodeInputRevision();
+            const report = (message, type) => { if (isCurrent()) notify(message, type); };
+            if (!decodeCanvas) {
+                report('Please load an image or audio file first', 'error');
                 return;
             }
 
@@ -9273,8 +9136,9 @@
 
                 if (method === 'AUTO') {
                     // Run smart scan to find best method
-                    notify('Scanning for hidden data...', 'info');
-                    const results = await smartScan(state.decodeCanvas);
+                    report('Scanning for hidden data...', 'info');
+                    const results = await smartScan(decodeCanvas);
+                    if (!isCurrent()) return;
 
                     // Find best result with actual data
                     const best = results.find(r =>
@@ -9288,71 +9152,72 @@
 
                     // Decode using the best method found
                     if (best.isDCT) {
-                        data = await dctDecode(state.decodeCanvas);
-                        notify('Auto-decode successful (DCT)!', 'success');
+                        data = await dctDecode(decodeCanvas);
+                        report('Auto-decode successful (DCT)!', 'success');
                     } else if (best.isChroma) {
-                        data = await chromaDecode(state.decodeCanvas, 'ycbcr', 'both');
-                        notify('Auto-decode successful (Chroma)!', 'success');
+                        data = await chromaDecode(decodeCanvas, 'ycbcr', 'both');
+                        report('Auto-decode successful (Chroma)!', 'success');
                     } else if (best.hasHeader && best.headerConfig) {
                         // Use full decode with header
-                        data = await decode(state.decodeCanvas);
-                        notify('Auto-decode successful (STEG header)!', 'success');
+                        data = await decode(decodeCanvas);
+                        report('Auto-decode successful (STEG header)!', 'success');
                     } else if (best.rawData) {
                         // Use the raw data from scan
                         data = best.rawData;
-                        notify(`Auto-decode successful (${best.name})!`, 'success');
+                        report(`Auto-decode successful (${best.name})!`, 'success');
                     } else {
                         // Fallback to standard decode
-                        data = await decode(state.decodeCanvas);
-                        notify('Auto-decode successful!', 'success');
+                        data = await decode(decodeCanvas);
+                        report('Auto-decode successful!', 'success');
                     }
                 } else if (method === 'LSB') {
                     const channels = document.getElementById('decode-channels').value;
                     const bits = parseInt(document.getElementById('decode-bits').value);
                     // Use full decode() to properly handle STEG header and decompression
                     try {
-                        data = await decode(state.decodeCanvas, channels, bits);
-                        notify('Decode complete (LSB with STEG header)', 'success');
+                        data = await decode(decodeCanvas, channels, bits);
+                        report('Decode complete (LSB with STEG header)', 'success');
                     } catch (e) {
+                        if (!isCurrent()) return;
                         // No STEG header found - fall back to raw extraction
-                        data = extractRawBits(state.decodeCanvas, CHANNEL_PRESETS[channels], bits, 65536);
-                        notify('Decode complete (LSB raw - no header found)', 'info');
+                        data = extractRawBits(decodeCanvas, CHANNEL_PRESETS[channels], bits, 65536);
+                        report('Decode complete (LSB raw - no header found)', 'info');
                     }
                 } else if (method === 'DCT') {
                     const blockSize = parseInt(document.getElementById('dct-decode-blocksize').value);
-                    data = await dctDecode(state.decodeCanvas, blockSize);
-                    notify('Decode complete (DCT)', 'success');
+                    data = await dctDecode(decodeCanvas, blockSize);
+                    report('Decode complete (DCT)', 'success');
                 } else if (method === 'SPREAD') {
                     const password = document.getElementById('spread-decode-password').value;
                     const spreadFactor = parseInt(document.getElementById('spread-decode-factor').value);
-                    data = await spreadDecode(state.decodeCanvas, password, spreadFactor);
-                    notify('Decode complete (Spread Spectrum)', 'success');
+                    data = await spreadDecode(decodeCanvas, password, spreadFactor);
+                    report('Decode complete (Spread Spectrum)', 'success');
                 } else if (method === 'PALETTE') {
                     const mode = document.getElementById('palette-decode-mode').value;
-                    data = await paletteDecode(state.decodeCanvas, mode);
-                    notify('Decode complete (Palette)', 'success');
+                    data = await paletteDecode(decodeCanvas, mode);
+                    report('Decode complete (Palette)', 'success');
                 } else if (method === 'CHROMA') {
                     const colorSpace = document.getElementById('chroma-decode-space').value;
                     const channel = document.getElementById('chroma-decode-channel').value;
-                    data = await chromaDecode(state.decodeCanvas, colorSpace, channel);
-                    notify('Decode complete (Chroma)', 'success');
+                    data = await chromaDecode(decodeCanvas, colorSpace, channel);
+                    report('Decode complete (Chroma)', 'success');
                 } else if (method === 'PVD') {
                     const direction = document.getElementById('pvd-decode-direction').value;
                     const rangeType = document.getElementById('pvd-decode-range').value;
-                    data = await pvdDecode(state.decodeCanvas, direction, rangeType);
-                    notify('Decode complete (PVD)', 'success');
+                    data = await pvdDecode(decodeCanvas, direction, rangeType);
+                    report('Decode complete (PVD)', 'success');
                 } else if (method === 'PNGCHUNK') {
                     const chunkType = document.getElementById('pngchunk-decode-type').value;
                     const keyword = document.getElementById('pngchunk-decode-keyword').value || 'Comment';
                     // PNG Chunk needs raw file data, not canvas
-                    if (!state.decodePngData) {
+                    if (!decodePngData) {
                         throw new Error('PNG Chunk decode requires original PNG file. Please load a PNG image.');
                     }
-                    data = await pngChunkDecode(state.decodePngData, chunkType, keyword);
+                    data = await pngChunkDecode(decodePngData, chunkType, keyword);
                     if (!data) {
                         throw new Error(`No data found in ${chunkType} chunk with keyword "${keyword}"`);
                     }
-                    notify('Decode complete (PNG Chunk)', 'success');
+                    report('Decode complete (PNG Chunk)', 'success');
                 } else if (method === 'F5') {
                     const password = document.getElementById('f5-decode-password').value;
 
@@ -9365,30 +9230,34 @@
                     }
 
                     // F5 needs original JPEG data, not canvas
-                    if (!state.decodeJpegData) {
+                    if (!decodeJpegData) {
                         throw new Error('F5 requires original JPEG file. Please load a JPEG image.');
                     }
 
                     const key = new TextEncoder().encode(password);
                     const stego = new f5stego(key);
-                    data = stego.extract(state.decodeJpegData);
+                    data = stego.extract(decodeJpegData);
 
                     if (!data || data.length === 0) {
                         throw new Error('No F5 data found (wrong password?)');
                     }
 
-                    notify('Decode complete (F5)', 'success');
+                    report('Decode complete (F5)', 'success');
                 }
 
-                displayExtractedData(data);
+                if (isCurrent()) displayExtractedData(data);
             } catch (e) {
-                notify(e.message + (method === 'AUTO' ? ' - Try Smart Scan for details' : ''), 'error');
+                report(e.message + (method === 'AUTO' ? ' - Try Smart Scan for details' : ''), 'error');
             }
         }
 
         async function doMatryoshkaDecode() {
             // Use matryoshkaDecodeCanvas if available, otherwise fall back to decodeCanvas
-            const canvas = state.matryoshkaDecodeCanvas || state.decodeCanvas;
+            const nestedCanvas = state.matryoshkaDecodeCanvas;
+            const canvas = nestedCanvas || state.decodeCanvas;
+            const revision = ST3GGWorkflow.decodeInputRevision();
+            const canShowDecode = () => revision === ST3GGWorkflow.decodeInputRevision();
+            const isCurrent = () => nestedCanvas ? state.matryoshkaDecodeCanvas === nestedCanvas : canShowDecode();
 
             if (!canvas) {
                 notify('Please load an image first (use the drop zone in Nested Stegg tab)', 'error');
@@ -9399,6 +9268,7 @@
 
             try {
                 const results = await matryoshkaDecode(canvas, state.matryoshkaDepth);
+                if (!isCurrent()) return;
 
                 function buildResultsHtml(resList, indent = 0) {
                     let html = '';
@@ -9474,11 +9344,10 @@
                 if (panelContent) panelContent.innerHTML = html;
                 if (panelResults) panelResults.classList.remove('hidden');
 
-                // Also update the decode panel version if it exists
-                const decodeContent = document.getElementById('matryoshka-results-content');
-                const decodeResults = document.getElementById('matryoshka-results');
-                if (decodeContent) decodeContent.innerHTML = html;
-                if (decodeResults) decodeResults.classList.remove('hidden');
+                if (canShowDecode()) {
+                    document.getElementById('matryoshka-results-content').innerHTML = html;
+                    document.getElementById('matryoshka-results').classList.remove('hidden');
+                }
 
                 // Get deepest data
                 function getDeepest(resList) {
@@ -9498,6 +9367,7 @@
                     const { filename: extractedName, fileData } = extractFileFromData(deepest.rawData);
                     state.matryoshkaExtractedData = extractedName ? fileData : deepest.rawData;
                     state.matryoshkaExtractedFilename = deepest.filename || extractedName || 'extracted.bin';
+                    ST3GGWorkflow.recordBytes('nested.decoded', state.matryoshkaExtractedData, state.matryoshkaExtractedFilename, 'Nested image payloads');
 
                     // Display in matryoshka panel
                     const extractedDiv = document.getElementById('matryoshka-extracted');
@@ -9520,7 +9390,7 @@
                     }
 
                     // Also update the main decode panel
-                    displayExtractedData(deepest.rawData, deepest.filename);
+                    if (canShowDecode()) displayExtractedData(deepest.rawData, deepest.filename);
                 }
 
                 const totalLayers = results.reduce((acc, r) => {
@@ -9531,7 +9401,7 @@
 
                 notify(`🪆 Nested Stegg decode complete! Found ${totalLayers} layer(s).`, 'success');
             } catch (e) {
-                notify('Decode error: ' + e.message, 'error');
+                if (isCurrent()) notify('Decode error: ' + e.message, 'error');
             }
         }
 
@@ -9556,6 +9426,7 @@
 
             state.extractedData = name ? fileData : data;
             state.extractedFileName = name || 'extracted.txt';
+            ST3GGWorkflow.recordBytes('decode.output', state.extractedData, state.extractedFileName, 'Decode');
 
             const content = document.getElementById('decode-result-content');
             const quickContent = document.getElementById('quick-decode-content');
@@ -9594,6 +9465,7 @@
         }
 
         async function doAnalyze() {
+            if (state.analyzeFile) state.analysisInspectionPromise = ST3GGAnalysis.inspect(state.analyzeFile);
             // Check if we have audio loaded for analyze (check buffer directly, not global mediaType)
             if (state.analyzeAudioBuffer) {
                 return doAudioAnalyze();
@@ -9675,6 +9547,7 @@
             output += `╚══════════════════════════════════════╝`;
 
             document.getElementById('analyze-result').textContent = output;
+            ST3GGWorkflow.recordBytes('analysis.report', output, 'analysis-report.txt', 'Analyze report');
 
             // Auto-show visual layers
             showChannelLayers();
@@ -9684,75 +9557,7 @@
 
         // Async version of file structure analysis for doAnalyze
         function analyzeFileStructureAsync(file) {
-            return new Promise((resolve) => {
-                const reader = new FileReader();
-                reader.onload = function(e) {
-                    const bytes = new Uint8Array(e.target.result);
-                    let output = '║ FILE STRUCTURE:\n';
-
-                    // Detect file type
-                    let fileType = 'Unknown';
-                    let endMarker = -1;
-
-                    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) {
-                        fileType = 'PNG';
-                        for (let i = bytes.length - 12; i >= 0; i--) {
-                            if (bytes[i] === 0x49 && bytes[i+1] === 0x45 && bytes[i+2] === 0x4E && bytes[i+3] === 0x44) {
-                                endMarker = i + 8;
-                                break;
-                            }
-                        }
-                    } else if (bytes[0] === 0xFF && bytes[1] === 0xD8) {
-                        fileType = 'JPEG';
-                        for (let i = bytes.length - 2; i >= 0; i--) {
-                            if (bytes[i] === 0xFF && bytes[i+1] === 0xD9) {
-                                endMarker = i + 2;
-                                break;
-                            }
-                        }
-                    } else if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) {
-                        fileType = 'GIF';
-                        for (let i = bytes.length - 1; i >= 0; i--) {
-                            if (bytes[i] === 0x3B) {
-                                endMarker = i + 1;
-                                break;
-                            }
-                        }
-                    }
-
-                    output += `║   Type: ${fileType} | Size: ${bytes.length.toLocaleString()} bytes\n`;
-
-                    if (endMarker > 0 && endMarker < bytes.length) {
-                        const extraBytes = bytes.length - endMarker;
-                        output += `║   ⚠️ APPENDED DATA: ${extraBytes} bytes after end marker\n`;
-                    } else if (endMarker === bytes.length) {
-                        output += `║   ✓ No appended data\n`;
-                    }
-
-                    // Check for steg signatures
-                    const signatures = [
-                        { name: 'STEG header', pattern: [0x53, 0x54, 0x45, 0x47] },
-                        { name: 'PK/ZIP', pattern: [0x50, 0x4B, 0x03, 0x04] },
-                        { name: 'RAR', pattern: [0x52, 0x61, 0x72, 0x21] },
-                    ];
-
-                    for (const sig of signatures) {
-                        for (let i = 0; i < bytes.length - sig.pattern.length; i++) {
-                            let match = true;
-                            for (let j = 0; j < sig.pattern.length; j++) {
-                                if (bytes[i + j] !== sig.pattern[j]) { match = false; break; }
-                            }
-                            if (match) {
-                                output += `║   Found "${sig.name}" @ offset ${i}\n`;
-                                break;
-                            }
-                        }
-                    }
-
-                    resolve(output);
-                };
-                reader.readAsArrayBuffer(file);
-            });
+            return ST3GGAnalysis.structureReport(file);
         }
 
         // ============== CHANNEL LAYER VISUALIZATION ==============
@@ -10230,894 +10035,10 @@
             ctx.putImageData(outData, 0, 0);
         }
 
-        // ============== FILE STRUCTURE ANALYSIS ==============
-        function analyzeFileStructure(file) {
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                const bytes = new Uint8Array(e.target.result);
-                let output = '';
-
-                // Detect file type
-                let fileType = 'Unknown';
-                let endMarker = -1;
-
-                if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) {
-                    fileType = 'PNG';
-                    // Find IEND chunk
-                    for (let i = bytes.length - 12; i >= 0; i--) {
-                        if (bytes[i] === 0x49 && bytes[i+1] === 0x45 && bytes[i+2] === 0x4E && bytes[i+3] === 0x44) {
-                            endMarker = i + 8; // IEND + CRC
-                            break;
-                        }
-                    }
-                } else if (bytes[0] === 0xFF && bytes[1] === 0xD8) {
-                    fileType = 'JPEG';
-                    // Find EOI marker
-                    for (let i = bytes.length - 2; i >= 0; i--) {
-                        if (bytes[i] === 0xFF && bytes[i+1] === 0xD9) {
-                            endMarker = i + 2;
-                            break;
-                        }
-                    }
-                } else if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) {
-                    fileType = 'GIF';
-                    // Find trailer
-                    for (let i = bytes.length - 1; i >= 0; i--) {
-                        if (bytes[i] === 0x3B) {
-                            endMarker = i + 1;
-                            break;
-                        }
-                    }
-                }
-
-                output += `File Type: ${fileType}\n`;
-                output += `File Size: ${bytes.length.toLocaleString()} bytes\n`;
-                output += `Header: ${Array.from(bytes.slice(0, 16)).map(b => b.toString(16).padStart(2, '0')).join(' ')}\n\n`;
-
-                if (endMarker > 0 && endMarker < bytes.length) {
-                    const extraBytes = bytes.length - endMarker;
-                    output += `⚠️ APPENDED DATA DETECTED!\n`;
-                    output += `Image ends at byte ${endMarker}\n`;
-                    output += `Extra bytes: ${extraBytes}\n\n`;
-                    output += `Appended data preview:\n`;
-                    const preview = bytes.slice(endMarker, Math.min(endMarker + 100, bytes.length));
-                    output += Array.from(preview).map(b => b.toString(16).padStart(2, '0')).join(' ') + '\n\n';
-
-                    // Try to decode as text
-                    try {
-                        const text = new TextDecoder('utf-8', {fatal: false}).decode(preview);
-                        const printable = text.replace(/[^\x20-\x7E]/g, '·');
-                        output += `As text: ${printable}\n`;
-                    } catch (e) {}
-                } else if (endMarker === bytes.length) {
-                    output += `✓ No appended data detected\n`;
-                } else {
-                    output += `⚠️ Could not find end marker\n`;
-                }
-
-                // Check for common steg signatures
-                output += `\n--- Signature Scan ---\n`;
-                const signatures = [
-                    { name: 'STEG header', pattern: [0x53, 0x54, 0x45, 0x47] },
-                    { name: 'PK (ZIP)', pattern: [0x50, 0x4B, 0x03, 0x04] },
-                    { name: 'RAR', pattern: [0x52, 0x61, 0x72, 0x21] },
-                    { name: 'OpenStego', pattern: [0x6F, 0x70, 0x73, 0x74] },
-                ];
-
-                for (const sig of signatures) {
-                    for (let i = 0; i < bytes.length - sig.pattern.length; i++) {
-                        let match = true;
-                        for (let j = 0; j < sig.pattern.length; j++) {
-                            if (bytes[i + j] !== sig.pattern[j]) {
-                                match = false;
-                                break;
-                            }
-                        }
-                        if (match) {
-                            output += `Found "${sig.name}" at offset ${i}\n`;
-                            break;
-                        }
-                    }
-                }
-
-                document.getElementById('file-structure-result').textContent = output;
-            };
-            reader.readAsArrayBuffer(file);
-        }
-
-        // ============== UNIVERSAL METADATA DECODER ==============
-        function showMetadataTab(tabName) {
-            // Hide all panels
-            document.querySelectorAll('.metadata-panel').forEach(panel => {
-                panel.classList.add('hidden');
-            });
-            // Deactivate all tabs
-            document.querySelectorAll('.metadata-tab').forEach(tab => {
-                tab.classList.remove('active');
-            });
-            // Show selected panel
-            const panel = document.getElementById('metadata-' + tabName);
-            if (panel) panel.classList.remove('hidden');
-            // Activate selected tab
-            const tab = document.querySelector(`.metadata-tab[data-tab="${tabName}"]`);
-            if (tab) tab.classList.add('active');
-        }
-
-        function runUniversalMetadataAnalysis() {
-            if (!state.currentFile) {
-                notify('Please load an image first', 'error');
-                return;
-            }
-
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                const bytes = new Uint8Array(e.target.result);
-
-                // Detect file type and run appropriate parsers
-                const isPNG = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47;
-                const isJPEG = bytes[0] === 0xFF && bytes[1] === 0xD8;
-                const isGIF = bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46;
-                const isWebP = bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
-                const isBMP = bytes[0] === 0x42 && bytes[1] === 0x4D;
-
-                let summaryParts = [];
-                summaryParts.push(`File: ${state.currentFile.name}`);
-                summaryParts.push(`Size: ${bytes.length.toLocaleString()} bytes`);
-
-                if (isPNG) {
-                    summaryParts.push(`Format: PNG`);
-                    parsePNGChunks(bytes);
-                    parseFormatSpecific(bytes, 'PNG');
-                } else if (isJPEG) {
-                    summaryParts.push(`Format: JPEG`);
-                    parseJPEGSegments(bytes);
-                    extractEXIF(bytes);
-                    extractIPTC(bytes);
-                    extractXMP(bytes);
-                    parseFormatSpecific(bytes, 'JPEG');
-                } else if (isGIF) {
-                    summaryParts.push(`Format: GIF`);
-                    parseFormatSpecific(bytes, 'GIF');
-                } else if (isWebP) {
-                    summaryParts.push(`Format: WebP`);
-                    parseFormatSpecific(bytes, 'WebP');
-                } else if (isBMP) {
-                    summaryParts.push(`Format: BMP`);
-                    parseFormatSpecific(bytes, 'BMP');
-                } else {
-                    summaryParts.push(`Format: Unknown`);
-                }
-
-                // Look for hidden data patterns
-                detectHiddenData(bytes);
-
-                // Extract ICC profile if present
-                extractICCProfile(bytes);
-
-                // Try to extract thumbnail
-                extractThumbnail(bytes);
-
-                // Show summary
-                document.getElementById('metadata-summary').classList.remove('hidden');
-                document.getElementById('metadata-summary-content').innerHTML = summaryParts.join('<br>');
-
-                notify('Metadata analysis complete', 'success');
-            };
-            reader.readAsArrayBuffer(state.currentFile);
-        }
-
-        function parsePNGChunks(bytes) {
-            let output = '';
-            let offset = 8; // Skip PNG signature
-            let chunkCount = 0;
-            let totalAncillary = 0;
-
-            while (offset < bytes.length - 12) {
-                const length = (bytes[offset] << 24) | (bytes[offset+1] << 16) | (bytes[offset+2] << 8) | bytes[offset+3];
-                const type = String.fromCharCode(bytes[offset+4], bytes[offset+5], bytes[offset+6], bytes[offset+7]);
-
-                chunkCount++;
-                const isCritical = type[0] === type[0].toUpperCase();
-
-                output += `<div class="chunk-header">${type} (${length} bytes) @ offset ${offset}</div>`;
-
-                if (!isCritical) totalAncillary += length;
-
-                // Parse specific chunk types
-                if (type === 'tEXt' || type === 'iTXt' || type === 'zTXt') {
-                    const chunkData = bytes.slice(offset + 8, offset + 8 + length);
-                    const nullPos = Array.from(chunkData).indexOf(0);
-                    const keyword = new TextDecoder().decode(chunkData.slice(0, nullPos));
-                    let value = '';
-
-                    if (type === 'tEXt') {
-                        value = new TextDecoder().decode(chunkData.slice(nullPos + 1));
-                    } else if (type === 'zTXt') {
-                        try {
-                            const compressed = chunkData.slice(nullPos + 2);
-                            value = '[Compressed: ' + compressed.length + ' bytes]';
-                        } catch (e) {
-                            value = '[Decompression failed]';
-                        }
-                    } else if (type === 'iTXt') {
-                        value = new TextDecoder().decode(chunkData.slice(nullPos + 1));
-                    }
-
-                    output += `<div class="metadata-entry"><span class="metadata-key">${keyword}:</span><span class="metadata-value">${escapeHtml(value.substring(0, 500))}${value.length > 500 ? '...' : ''}</span></div>`;
-
-                    // Flag suspicious content
-                    if (value.length > 1000 || /[^\x20-\x7E\s]/.test(value.substring(0, 100))) {
-                        output += `<div class="metadata-warning">⚠️ Large or binary content detected - possible hidden data</div>`;
-                    }
-                } else if (type === 'eXIf') {
-                    output += `<div class="metadata-entry"><span class="metadata-value">EXIF data embedded in PNG (${length} bytes)</span></div>`;
-                } else if (type === 'iCCP') {
-                    output += `<div class="metadata-entry"><span class="metadata-value">ICC Color Profile (${length} bytes)</span></div>`;
-                    if (length > 50000) {
-                        output += `<div class="metadata-warning">⚠️ Unusually large ICC profile - possible hidden data</div>`;
-                    }
-                } else if (type === 'IEND') {
-                    output += `<div class="metadata-entry"><span class="metadata-value">End of PNG data</span></div>`;
-                    if (offset + 12 < bytes.length) {
-                        const extraBytes = bytes.length - (offset + 12);
-                        output += `<div class="metadata-danger">🚨 ${extraBytes} bytes AFTER IEND - appended data!</div>`;
-                    }
-                }
-
-                offset += 12 + length; // length(4) + type(4) + data + crc(4)
-
-                if (type === 'IEND') break;
-            }
-
-            output = `<div class="metadata-success">Found ${chunkCount} chunks (${totalAncillary} bytes in ancillary chunks)</div>` + output;
-            document.getElementById('png-chunks-result').innerHTML = output;
-        }
-
-        function parseJPEGSegments(bytes) {
-            let output = '';
-            let offset = 0;
-            let segmentCount = 0;
-
-            while (offset < bytes.length - 1) {
-                if (bytes[offset] !== 0xFF) {
-                    offset++;
-                    continue;
-                }
-
-                const marker = bytes[offset + 1];
-
-                // Skip padding FF bytes
-                if (marker === 0xFF) {
-                    offset++;
-                    continue;
-                }
-
-                // End of image
-                if (marker === 0xD9) {
-                    output += `<div class="segment-header">EOI (End of Image) @ offset ${offset}</div>`;
-                    if (offset + 2 < bytes.length) {
-                        const extraBytes = bytes.length - (offset + 2);
-                        output += `<div class="metadata-danger">🚨 ${extraBytes} bytes AFTER EOI - appended data!</div>`;
-                    }
-                    break;
-                }
-
-                // Markers without length
-                if (marker >= 0xD0 && marker <= 0xD7 || marker === 0xD8 || marker === 0x01) {
-                    output += `<div class="segment-header">${getJPEGMarkerName(marker)} @ offset ${offset}</div>`;
-                    offset += 2;
-                    segmentCount++;
-                    continue;
-                }
-
-                // Markers with length
-                if (offset + 4 > bytes.length) break;
-                const length = (bytes[offset + 2] << 8) | bytes[offset + 3];
-
-                output += `<div class="segment-header">${getJPEGMarkerName(marker)} (${length} bytes) @ offset ${offset}</div>`;
-
-                // APP markers (APP0-APP15)
-                if (marker >= 0xE0 && marker <= 0xEF) {
-                    const appData = bytes.slice(offset + 4, offset + 2 + length);
-                    const identifier = new TextDecoder().decode(appData.slice(0, Math.min(20, appData.length))).split('\0')[0];
-                    output += `<div class="metadata-entry"><span class="metadata-key">Identifier:</span><span class="metadata-value">${escapeHtml(identifier)}</span></div>`;
-
-                    if (length > 10000 && marker !== 0xE1) { // E1 is EXIF, can be large
-                        output += `<div class="metadata-warning">⚠️ Large APP segment - possible hidden data</div>`;
-                    }
-                }
-
-                // COM (Comment)
-                if (marker === 0xFE) {
-                    const comment = new TextDecoder().decode(bytes.slice(offset + 4, offset + 2 + length));
-                    output += `<div class="metadata-entry"><span class="metadata-key">Comment:</span><span class="metadata-value">${escapeHtml(comment.substring(0, 200))}</span></div>`;
-                }
-
-                offset += 2 + length;
-                segmentCount++;
-            }
-
-            output = `<div class="metadata-success">Found ${segmentCount} JPEG segments</div>` + output;
-            document.getElementById('jpeg-segments-result').innerHTML = output;
-        }
-
-        function getJPEGMarkerName(marker) {
-            const names = {
-                0xD8: 'SOI (Start of Image)',
-                0xE0: 'APP0 (JFIF)',
-                0xE1: 'APP1 (EXIF/XMP)',
-                0xE2: 'APP2 (ICC Profile)',
-                0xE3: 'APP3',
-                0xED: 'APP13 (IPTC)',
-                0xFE: 'COM (Comment)',
-                0xDB: 'DQT (Quantization Table)',
-                0xC0: 'SOF0 (Baseline DCT)',
-                0xC2: 'SOF2 (Progressive DCT)',
-                0xC4: 'DHT (Huffman Table)',
-                0xDA: 'SOS (Start of Scan)',
-                0xD9: 'EOI (End of Image)'
-            };
-            return names[marker] || `Marker 0x${marker.toString(16).toUpperCase()}`;
-        }
-
-        function extractEXIF(bytes) {
-            let output = '';
-
-            // Find APP1 marker with EXIF
-            for (let i = 0; i < bytes.length - 10; i++) {
-                if (bytes[i] === 0xFF && bytes[i+1] === 0xE1) {
-                    const length = (bytes[i+2] << 8) | bytes[i+3];
-                    const identifier = new TextDecoder().decode(bytes.slice(i+4, i+10));
-
-                    if (identifier.startsWith('Exif')) {
-                        output += `<div class="metadata-success">EXIF data found at offset ${i} (${length} bytes)</div>`;
-
-                        // Parse TIFF header
-                        const tiffStart = i + 10;
-                        const byteOrder = bytes[tiffStart] === 0x4D ? 'big' : 'little';
-                        output += `<div class="metadata-entry"><span class="metadata-key">Byte Order:</span><span class="metadata-value">${byteOrder}-endian</span></div>`;
-
-                        // Basic EXIF tag parsing (simplified)
-                        output += parseEXIFTags(bytes, tiffStart, length - 8, byteOrder);
-                        break;
-                    }
-                }
-            }
-
-            if (!output) {
-                output = '<div class="text-muted">No EXIF data found</div>';
-            }
-
-            document.getElementById('exif-result').innerHTML = output;
-        }
-
-        function parseEXIFTags(bytes, tiffStart, maxLen, byteOrder) {
-            let output = '';
-            const readU16 = byteOrder === 'big'
-                ? (o) => (bytes[o] << 8) | bytes[o+1]
-                : (o) => bytes[o] | (bytes[o+1] << 8);
-            const readU32 = byteOrder === 'big'
-                ? (o) => (bytes[o] << 24) | (bytes[o+1] << 16) | (bytes[o+2] << 8) | bytes[o+3]
-                : (o) => bytes[o] | (bytes[o+1] << 8) | (bytes[o+2] << 16) | (bytes[o+3] << 24);
-
-            try {
-                const ifdOffset = readU32(tiffStart + 4);
-                const numEntries = readU16(tiffStart + ifdOffset);
-
-                output += `<div class="metadata-entry"><span class="metadata-key">IFD Entries:</span><span class="metadata-value">${numEntries}</span></div>`;
-
-                const tagNames = {
-                    0x010F: 'Make', 0x0110: 'Model', 0x0112: 'Orientation',
-                    0x011A: 'XResolution', 0x011B: 'YResolution', 0x0128: 'ResolutionUnit',
-                    0x0131: 'Software', 0x0132: 'DateTime', 0x013B: 'Artist',
-                    0x8769: 'ExifIFD', 0x8825: 'GPSIFD', 0x927C: 'MakerNote',
-                    0x9286: 'UserComment', 0xA005: 'InteropIFD'
-                };
-
-                for (let i = 0; i < Math.min(numEntries, 50); i++) {
-                    const entryOffset = tiffStart + ifdOffset + 2 + (i * 12);
-                    const tag = readU16(entryOffset);
-                    const type = readU16(entryOffset + 2);
-                    const count = readU32(entryOffset + 4);
-
-                    const tagName = tagNames[tag] || `Tag 0x${tag.toString(16)}`;
-
-                    // Flag potentially interesting tags
-                    if (tag === 0x927C) { // MakerNote
-                        output += `<div class="metadata-warning">⚠️ MakerNote found (${count} bytes) - proprietary data, possible hiding spot</div>`;
-                    } else if (tag === 0x9286) { // UserComment
-                        output += `<div class="metadata-warning">⚠️ UserComment found (${count} bytes) - check for hidden messages</div>`;
-                    } else {
-                        output += `<div class="metadata-entry"><span class="metadata-key">${tagName}:</span><span class="metadata-value">type=${type}, count=${count}</span></div>`;
-                    }
-                }
-            } catch (e) {
-                output += `<div class="text-muted">Error parsing EXIF: ${e.message}</div>`;
-            }
-
-            return output;
-        }
-
-        function extractIPTC(bytes) {
-            let output = '';
-
-            // Find APP13 marker with IPTC
-            for (let i = 0; i < bytes.length - 20; i++) {
-                if (bytes[i] === 0xFF && bytes[i+1] === 0xED) {
-                    const length = (bytes[i+2] << 8) | bytes[i+3];
-                    const identifier = new TextDecoder().decode(bytes.slice(i+4, i+18));
-
-                    if (identifier.includes('Photoshop')) {
-                        output += `<div class="metadata-success">IPTC/Photoshop data found at offset ${i} (${length} bytes)</div>`;
-
-                        // Parse 8BIM resources
-                        let offset = i + 4;
-                        const end = i + 2 + length;
-
-                        while (offset < end - 12) {
-                            const sig = new TextDecoder().decode(bytes.slice(offset, offset + 4));
-                            if (sig !== '8BIM') {
-                                offset++;
-                                continue;
-                            }
-
-                            const resourceId = (bytes[offset + 4] << 8) | bytes[offset + 5];
-                            output += `<div class="metadata-entry"><span class="metadata-key">Resource 0x${resourceId.toString(16)}:</span><span class="metadata-value">${getIPTCResourceName(resourceId)}</span></div>`;
-
-                            offset += 12;
-                        }
-                        break;
-                    }
-                }
-            }
-
-            if (!output) {
-                output = '<div class="text-muted">No IPTC data found</div>';
-            }
-
-            document.getElementById('iptc-result').innerHTML = output;
-        }
-
-        function getIPTCResourceName(id) {
-            const names = {
-                0x0404: 'IPTC-NAA Record',
-                0x040F: 'ICC Profile',
-                0x0422: 'EXIF Metadata',
-                0x0424: 'XMP Metadata',
-                0x0425: 'Caption Digest'
-            };
-            return names[id] || 'Unknown Resource';
-        }
-
-        function extractXMP(bytes) {
-            let output = '';
-
-            // Look for XMP in APP1 segment
-            const xmpStart = findSequence(bytes, [0x68, 0x74, 0x74, 0x70, 0x3A, 0x2F, 0x2F, 0x6E, 0x73, 0x2E, 0x61, 0x64, 0x6F, 0x62, 0x65]); // "http://ns.adobe"
-
-            if (xmpStart !== -1) {
-                // Find the XMP packet boundaries
-                const packetStart = bytes.lastIndexOf(0x3C, xmpStart); // '<'
-                let packetEnd = xmpStart;
-                for (let i = xmpStart; i < bytes.length - 20; i++) {
-                    const marker = new TextDecoder().decode(bytes.slice(i, i + 15));
-                    if (marker.includes('</x:xmpmeta>') || marker.includes('<?xpacket end')) {
-                        packetEnd = i + 20;
-                        break;
-                    }
-                }
-
-                const xmpLength = packetEnd - packetStart;
-                output += `<div class="metadata-success">XMP packet found (~${xmpLength} bytes)</div>`;
-
-                // Extract and display some XMP content
-                try {
-                    const xmpData = new TextDecoder().decode(bytes.slice(packetStart, Math.min(packetEnd, packetStart + 2000)));
-
-                    // Extract key values
-                    const patterns = [
-                        { label: 'Creator Tool', regex: /CreatorTool[>"]([^<"]+)/ },
-                        { label: 'Create Date', regex: /CreateDate[>"]([^<"]+)/ },
-                        { label: 'Modify Date', regex: /ModifyDate[>"]([^<"]+)/ },
-                        { label: 'Software', regex: /Software[>"]([^<"]+)/ }
-                    ];
-
-                    for (const p of patterns) {
-                        const match = xmpData.match(p.regex);
-                        if (match) {
-                            output += `<div class="metadata-entry"><span class="metadata-key">${p.label}:</span><span class="metadata-value">${escapeHtml(match[1])}</span></div>`;
-                        }
-                    }
-
-                    // Check for custom namespaces that could hide data
-                    if (xmpData.includes('xmlns:') && xmpData.match(/xmlns:[a-z]+="(?!http:\/\/(ns\.adobe|purl|www\.w3))/i)) {
-                        output += `<div class="metadata-warning">⚠️ Custom XML namespace detected - possible hidden data</div>`;
-                    }
-
-                } catch (e) {
-                    output += `<div class="text-muted">Error parsing XMP: ${e.message}</div>`;
-                }
-            } else {
-                output = '<div class="text-muted">No XMP data found</div>';
-            }
-
-            document.getElementById('xmp-result').innerHTML = output;
-        }
-
-        function extractICCProfile(bytes) {
-            let output = '';
-            let profileData = null;
-
-            // JPEG: Look for APP2 with ICC_PROFILE
-            for (let i = 0; i < bytes.length - 20; i++) {
-                if (bytes[i] === 0xFF && bytes[i+1] === 0xE2) {
-                    const length = (bytes[i+2] << 8) | bytes[i+3];
-                    const identifier = new TextDecoder().decode(bytes.slice(i+4, i+16));
-
-                    if (identifier.startsWith('ICC_PROFILE')) {
-                        output += `<div class="metadata-success">ICC Profile found in JPEG APP2 (${length} bytes)</div>`;
-                        profileData = bytes.slice(i + 18, i + 2 + length);
-                        break;
-                    }
-                }
-            }
-
-            // PNG: Look for iCCP chunk
-            if (!profileData && bytes[0] === 0x89 && bytes[1] === 0x50) {
-                let offset = 8;
-                while (offset < bytes.length - 12) {
-                    const length = (bytes[offset] << 24) | (bytes[offset+1] << 16) | (bytes[offset+2] << 8) | bytes[offset+3];
-                    const type = String.fromCharCode(bytes[offset+4], bytes[offset+5], bytes[offset+6], bytes[offset+7]);
-
-                    if (type === 'iCCP') {
-                        output += `<div class="metadata-success">ICC Profile found in PNG iCCP chunk (${length} bytes)</div>`;
-                        profileData = bytes.slice(offset + 8, offset + 8 + length);
-                        break;
-                    }
-
-                    offset += 12 + length;
-                    if (type === 'IEND') break;
-                }
-            }
-
-            if (profileData && profileData.length > 0) {
-                // Parse ICC header
-                try {
-                    const profileSize = (profileData[0] << 24) | (profileData[1] << 16) | (profileData[2] << 8) | profileData[3];
-                    const colorSpace = new TextDecoder().decode(profileData.slice(16, 20));
-
-                    output += `<div class="metadata-entry"><span class="metadata-key">Profile Size:</span><span class="metadata-value">${profileSize} bytes</span></div>`;
-                    output += `<div class="metadata-entry"><span class="metadata-key">Color Space:</span><span class="metadata-value">${colorSpace}</span></div>`;
-
-                    if (profileSize > 100000) {
-                        output += `<div class="metadata-danger">🚨 Extremely large ICC profile - highly suspicious!</div>`;
-                    } else if (profileSize > 50000) {
-                        output += `<div class="metadata-warning">⚠️ Large ICC profile - possible hidden data</div>`;
-                    }
-                } catch (e) {
-                    output += `<div class="text-muted">Error parsing ICC profile</div>`;
-                }
-            } else {
-                output = '<div class="text-muted">No ICC profile found</div>';
-            }
-
-            document.getElementById('icc-result').innerHTML = output;
-        }
-
-        function extractThumbnail(bytes) {
-            let output = '';
-            const preview = document.getElementById('thumbnail-preview');
-            preview.innerHTML = '';
-
-            // Look for EXIF thumbnail in JPEG
-            if (bytes[0] === 0xFF && bytes[1] === 0xD8) {
-                // Find APP1 EXIF
-                for (let i = 0; i < bytes.length - 10; i++) {
-                    if (bytes[i] === 0xFF && bytes[i+1] === 0xE1) {
-                        const length = (bytes[i+2] << 8) | bytes[i+3];
-                        const identifier = new TextDecoder().decode(bytes.slice(i+4, i+10));
-
-                        if (identifier.startsWith('Exif')) {
-                            // Search for JPEG thumbnail inside EXIF
-                            const exifData = bytes.slice(i + 10, i + 2 + length);
-
-                            for (let j = 0; j < exifData.length - 4; j++) {
-                                if (exifData[j] === 0xFF && exifData[j+1] === 0xD8 &&
-                                    exifData[j+2] === 0xFF && exifData[j+3] === 0xE0) {
-                                    // Found embedded JPEG
-                                    let thumbEnd = j;
-                                    for (let k = j; k < exifData.length - 1; k++) {
-                                        if (exifData[k] === 0xFF && exifData[k+1] === 0xD9) {
-                                            thumbEnd = k + 2;
-                                            break;
-                                        }
-                                    }
-
-                                    const thumbData = exifData.slice(j, thumbEnd);
-                                    output += `<div class="metadata-success">EXIF thumbnail found (${thumbData.length} bytes)</div>`;
-
-                                    // Create thumbnail preview
-                                    const blob = new Blob([thumbData], { type: 'image/jpeg' });
-                                    const img = document.createElement('img');
-                                    img.src = URL.createObjectURL(blob);
-                                    img.style.maxWidth = '200px';
-                                    img.style.border = '1px solid #ff6b9d';
-                                    img.style.borderRadius = '4px';
-                                    preview.appendChild(img);
-
-                                    output += `<div class="metadata-warning">⚠️ Compare thumbnail to main image - they could differ!</div>`;
-                                    break;
-                                }
-                            }
-                            break;
-                        }
-                    }
-                }
-            }
-
-            if (!output) {
-                output = '<div class="text-muted">No embedded thumbnail found</div>';
-            }
-
-            document.getElementById('thumbnail-info').innerHTML = output;
-        }
-
-        function detectHiddenData(bytes) {
-            let output = '';
-            let warnings = 0;
-
-            // Check for data after image end
-            const isPNG = bytes[0] === 0x89 && bytes[1] === 0x50;
-            const isJPEG = bytes[0] === 0xFF && bytes[1] === 0xD8;
-
-            if (isPNG) {
-                // Find IEND
-                for (let i = bytes.length - 12; i >= 0; i--) {
-                    if (bytes[i] === 0x49 && bytes[i+1] === 0x45 && bytes[i+2] === 0x4E && bytes[i+3] === 0x44) {
-                        const endPos = i + 8;
-                        if (endPos < bytes.length) {
-                            const extra = bytes.length - endPos;
-                            output += `<div class="metadata-danger">🚨 APPENDED DATA: ${extra} bytes after IEND chunk!</div>`;
-                            warnings++;
-
-                            // Preview
-                            const preview = bytes.slice(endPos, Math.min(endPos + 64, bytes.length));
-                            output += `<div class="metadata-entry"><span class="metadata-key">Preview (hex):</span><span class="metadata-value">${Array.from(preview).map(b => b.toString(16).padStart(2,'0')).join(' ')}</span></div>`;
-                        }
-                        break;
-                    }
-                }
-            }
-
-            if (isJPEG) {
-                // Find EOI
-                for (let i = bytes.length - 2; i >= 0; i--) {
-                    if (bytes[i] === 0xFF && bytes[i+1] === 0xD9) {
-                        const endPos = i + 2;
-                        if (endPos < bytes.length) {
-                            const extra = bytes.length - endPos;
-                            output += `<div class="metadata-danger">🚨 APPENDED DATA: ${extra} bytes after JPEG EOI marker!</div>`;
-                            warnings++;
-
-                            const preview = bytes.slice(endPos, Math.min(endPos + 64, bytes.length));
-                            output += `<div class="metadata-entry"><span class="metadata-key">Preview (hex):</span><span class="metadata-value">${Array.from(preview).map(b => b.toString(16).padStart(2,'0')).join(' ')}</span></div>`;
-                        }
-                        break;
-                    }
-                }
-            }
-
-            // Check for embedded files
-            const signatures = [
-                { name: 'ZIP/DOCX/XLSX', pattern: [0x50, 0x4B, 0x03, 0x04] },
-                { name: 'RAR', pattern: [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07] },
-                { name: '7-Zip', pattern: [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C] },
-                { name: 'PDF', pattern: [0x25, 0x50, 0x44, 0x46] },
-                { name: 'PNG', pattern: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] },
-                { name: 'JPEG', pattern: [0xFF, 0xD8, 0xFF, 0xE0] },
-                { name: 'GIF', pattern: [0x47, 0x49, 0x46, 0x38] },
-                { name: 'EXE/DLL', pattern: [0x4D, 0x5A] },
-                { name: 'OpenStego', pattern: [0x6F, 0x70, 0x73, 0x74] }
-            ];
-
-            // Skip the first 20 bytes to avoid matching the file's own header
-            for (const sig of signatures) {
-                for (let i = 20; i < bytes.length - sig.pattern.length; i++) {
-                    let match = true;
-                    for (let j = 0; j < sig.pattern.length; j++) {
-                        if (bytes[i + j] !== sig.pattern[j]) {
-                            match = false;
-                            break;
-                        }
-                    }
-                    if (match) {
-                        output += `<div class="metadata-danger">🚨 EMBEDDED FILE: ${sig.name} signature at offset ${i}</div>`;
-                        warnings++;
-                        break;
-                    }
-                }
-            }
-
-            // Check for base64 encoded data
-            const textSample = new TextDecoder('utf-8', { fatal: false }).decode(bytes.slice(0, Math.min(10000, bytes.length)));
-            if (/[A-Za-z0-9+\/]{50,}={0,2}/.test(textSample)) {
-                output += `<div class="metadata-warning">⚠️ Possible Base64 encoded data detected in metadata</div>`;
-                warnings++;
-            }
-
-            // Check for unusual byte patterns (high entropy regions)
-            const windowSize = 256;
-            for (let i = 0; i < bytes.length - windowSize; i += windowSize) {
-                const window = bytes.slice(i, i + windowSize);
-                const entropy = calculateEntropy(window);
-                if (entropy > 7.9 && i > 100) { // Very high entropy, skip header
-                    output += `<div class="metadata-warning">⚠️ High entropy region at offset ${i} (entropy: ${entropy.toFixed(2)}) - possible encrypted/compressed data</div>`;
-                    warnings++;
-                    break; // Only report first occurrence
-                }
-            }
-
-            if (warnings === 0) {
-                output = '<div class="metadata-success">✓ No obvious hidden data patterns detected</div>';
-            } else {
-                output = `<div class="metadata-danger">Found ${warnings} potential hidden data indicator(s)</div>` + output;
-            }
-
-            document.getElementById('hidden-result').innerHTML = output;
-        }
-
-        function calculateEntropy(bytes) {
-            const freq = new Array(256).fill(0);
-            for (const b of bytes) freq[b]++;
-
-            let entropy = 0;
-            const len = bytes.length;
-            for (const f of freq) {
-                if (f > 0) {
-                    const p = f / len;
-                    entropy -= p * Math.log2(p);
-                }
-            }
-            return entropy;
-        }
-
-        function parseFormatSpecific(bytes, format) {
-            let output = '';
-
-            if (format === 'GIF') {
-                output += '<div class="chunk-header">GIF Analysis</div>';
-
-                // GIF version
-                const version = new TextDecoder().decode(bytes.slice(0, 6));
-                output += `<div class="metadata-entry"><span class="metadata-key">Version:</span><span class="metadata-value">${version}</span></div>`;
-
-                // Dimensions
-                const width = bytes[6] | (bytes[7] << 8);
-                const height = bytes[8] | (bytes[9] << 8);
-                output += `<div class="metadata-entry"><span class="metadata-key">Dimensions:</span><span class="metadata-value">${width} x ${height}</span></div>`;
-
-                // Look for comment extension blocks
-                for (let i = 0; i < bytes.length - 2; i++) {
-                    if (bytes[i] === 0x21 && bytes[i+1] === 0xFE) {
-                        const len = bytes[i+2];
-                        const comment = new TextDecoder().decode(bytes.slice(i+3, i+3+len));
-                        output += `<div class="metadata-warning">⚠️ Comment block at offset ${i}: ${escapeHtml(comment.substring(0, 100))}</div>`;
-                    }
-                }
-
-                // Check for data after trailer
-                const trailerPos = bytes.lastIndexOf(0x3B);
-                if (trailerPos > 0 && trailerPos < bytes.length - 1) {
-                    output += `<div class="metadata-danger">🚨 Data after GIF trailer (${bytes.length - trailerPos - 1} bytes)</div>`;
-                }
-            } else if (format === 'WebP') {
-                output += '<div class="chunk-header">WebP Analysis</div>';
-
-                const fileSize = bytes[4] | (bytes[5] << 8) | (bytes[6] << 16) | (bytes[7] << 24);
-                output += `<div class="metadata-entry"><span class="metadata-key">RIFF Size:</span><span class="metadata-value">${fileSize} bytes</span></div>`;
-
-                // Parse chunks
-                let offset = 12;
-                while (offset < bytes.length - 8) {
-                    const chunkType = new TextDecoder().decode(bytes.slice(offset, offset + 4));
-                    const chunkSize = bytes[offset+4] | (bytes[offset+5] << 8) | (bytes[offset+6] << 16) | (bytes[offset+7] << 24);
-
-                    output += `<div class="metadata-entry"><span class="metadata-key">${chunkType}:</span><span class="metadata-value">${chunkSize} bytes</span></div>`;
-
-                    if (chunkType === 'EXIF' || chunkType === 'XMP ') {
-                        output += `<div class="metadata-warning">⚠️ ${chunkType} chunk found - check for hidden data</div>`;
-                    }
-
-                    offset += 8 + chunkSize + (chunkSize % 2); // Chunks are padded to even size
-                    if (offset > fileSize + 8) break;
-                }
-            } else if (format === 'BMP') {
-                output += '<div class="chunk-header">BMP Analysis</div>';
-
-                const fileSize = bytes[2] | (bytes[3] << 8) | (bytes[4] << 16) | (bytes[5] << 24);
-                const dataOffset = bytes[10] | (bytes[11] << 8) | (bytes[12] << 16) | (bytes[13] << 24);
-                const headerSize = bytes[14] | (bytes[15] << 8) | (bytes[16] << 16) | (bytes[17] << 24);
-
-                output += `<div class="metadata-entry"><span class="metadata-key">File Size:</span><span class="metadata-value">${fileSize} bytes</span></div>`;
-                output += `<div class="metadata-entry"><span class="metadata-key">Data Offset:</span><span class="metadata-value">${dataOffset} bytes</span></div>`;
-                output += `<div class="metadata-entry"><span class="metadata-key">Header Size:</span><span class="metadata-value">${headerSize} bytes</span></div>`;
-
-                // Check for gap between header and data
-                const expectedOffset = 14 + headerSize;
-                if (dataOffset > expectedOffset + 100) {
-                    output += `<div class="metadata-warning">⚠️ Large gap (${dataOffset - expectedOffset} bytes) between header and pixel data - possible hidden data</div>`;
-                }
-
-                // Check for extra data
-                if (bytes.length > fileSize) {
-                    output += `<div class="metadata-danger">🚨 File larger than BMP header indicates (${bytes.length - fileSize} extra bytes)</div>`;
-                }
-            } else if (format === 'PNG') {
-                output += '<div class="metadata-success">PNG chunks analyzed in dedicated tab</div>';
-            } else if (format === 'JPEG') {
-                output += '<div class="metadata-success">JPEG segments analyzed in dedicated tab</div>';
-            }
-
-            document.getElementById('format-specific-result').innerHTML = output || '<div class="text-muted">No format-specific data</div>';
-        }
-
-        function findSequence(bytes, pattern) {
-            for (let i = 0; i < bytes.length - pattern.length; i++) {
-                let match = true;
-                for (let j = 0; j < pattern.length; j++) {
-                    if (bytes[i + j] !== pattern[j]) {
-                        match = false;
-                        break;
-                    }
-                }
-                if (match) return i;
-            }
-            return -1;
-        }
-
         function escapeHtml(text) {
             const div = document.createElement('div');
             div.textContent = text;
             return div.innerHTML;
-        }
-
-        function exportMetadataReport() {
-            if (!state.currentFile) {
-                notify('No image loaded to export report for', 'error');
-                return;
-            }
-
-            let report = `# Universal Metadata Report\n`;
-            report += `File: ${state.currentFile.name}\n`;
-            report += `Date: ${new Date().toISOString()}\n`;
-            report += `\n## Summary\n`;
-            report += document.getElementById('metadata-summary-content')?.textContent || 'No summary available';
-            report += `\n\n## EXIF Data\n`;
-            report += document.getElementById('exif-result')?.textContent || 'N/A';
-            report += `\n\n## IPTC Data\n`;
-            report += document.getElementById('iptc-result')?.textContent || 'N/A';
-            report += `\n\n## XMP Data\n`;
-            report += document.getElementById('xmp-result')?.textContent || 'N/A';
-            report += `\n\n## PNG Chunks\n`;
-            report += document.getElementById('png-chunks-result')?.textContent || 'N/A';
-            report += `\n\n## JPEG Segments\n`;
-            report += document.getElementById('jpeg-segments-result')?.textContent || 'N/A';
-            report += `\n\n## ICC Profile\n`;
-            report += document.getElementById('icc-result')?.textContent || 'N/A';
-            report += `\n\n## Hidden Data Analysis\n`;
-            report += document.getElementById('hidden-result')?.textContent || 'N/A';
-            report += `\n\n## Format-Specific\n`;
-            report += document.getElementById('format-specific-result')?.textContent || 'N/A';
-
-            const blob = new Blob([report], { type: 'text/plain' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `metadata-report-${state.currentFile.name}.txt`;
-            a.click();
-            URL.revokeObjectURL(url);
-
-            notify('Metadata report exported', 'success');
         }
 
         // ============== ZOOM/MAGNIFY ==============
@@ -11188,6 +10109,17 @@
             `;
         }
 
+        const modeBannerTimers = new Map();
+        function showModeBanner(id) {
+            clearTimeout(modeBannerTimers.get(id));
+            const banner = document.getElementById(id);
+            banner.classList.remove('hidden');
+            modeBannerTimers.set(id, setTimeout(() => {
+                banner.classList.add('hidden');
+                modeBannerTimers.delete(id);
+            }, 5000));
+        }
+
         // ============== MATRYOSHKA EASTER EGG ==============
         function activateMatryoshka() {
             state.matryoshkaMode = true;
@@ -11201,7 +10133,7 @@
             }
 
             // Show the indicator
-            document.getElementById('matryoshka-indicator').classList.remove('hidden');
+            showModeBanner('matryoshka-indicator');
             document.getElementById('matryoshka-decode-btn').classList.remove('hidden');
 
             notify('🪆 MATRYOSHKA MODE ACTIVATED', 'success');
@@ -11233,58 +10165,40 @@
         }
 
         // ============== UNLOCK ALL EASTER EGGS (Triple-click bottom-right) ==============
-        let unlockAllClickCount = 0;
-        let unlockAllClickTimer = null;
-
-        function handleUnlockAllClick(e) {
-            e.stopPropagation();
-            unlockAllClickCount++;
-
-            if (unlockAllClickTimer) {
-                clearTimeout(unlockAllClickTimer);
-            }
-
-            if (unlockAllClickCount >= 3) {
-                unlockAllClickCount = 0;
-                activateAllEasterEggs();
-            } else {
-                unlockAllClickTimer = setTimeout(() => {
-                    unlockAllClickCount = 0;
-                }, 800);
-            }
+        // Share the existing three-click / 800 ms timing between the corner triggers.
+        function easterEggTripleClick(activate) {
+            let clickCount = 0, timer = null;
+            return function (e) {
+                e.stopPropagation();
+                clickCount++;
+                clearTimeout(timer);
+                if (clickCount >= 3) {
+                    clickCount = 0;
+                    activate();
+                } else {
+                    timer = setTimeout(() => { clickCount = 0; }, 800);
+                }
+            };
         }
+        const handleSpecterClick = easterEggTripleClick(() => activateGodmode());
+        const handlePolyglotClick = easterEggTripleClick(() => {
+            if (state.polyglotMode) deactivatePolyglot();
+            else activatePolyglot();
+        });
 
-        function activateAllEasterEggs() {
-            // Activate Text Lab
-            if (!textLabUnlocked) {
-                const textLabTab = document.getElementById('textlab-tab-btn');
-                if (textLabTab) textLabTab.style.display = 'inline-block';
-                textLabUnlocked = true;
-            }
-
-            // Activate Matryoshka
-            if (!state.matryoshkaMode) {
-                state.matryoshkaMode = true;
-                const matTab = document.getElementById('matryoshka-tab-btn');
-                if (matTab) matTab.style.display = '';
-                document.getElementById('matryoshka-indicator').classList.remove('hidden');
-                document.getElementById('matryoshka-decode-btn').classList.remove('hidden');
-            }
-
-            // Activate SPECTER
-            if (!state.godmodeActive) {
-                state.godmodeActive = true;
-                const godTab = document.getElementById('godmode-tab-btn');
-                if (godTab) godTab.style.display = '';
-                document.getElementById('godmode-indicator').classList.remove('hidden');
-            }
-
-            // Flash effect on the trigger corner
-            const trigger = document.getElementById('unlock-all-trigger');
-            trigger.classList.add('unlock-all-flash');
-            setTimeout(() => trigger.classList.remove('unlock-all-flash'), 600);
-
-            notify('🔓 ALL EASTER EGGS UNLOCKED — Text Lab + Nested Stegg + SPECTER', 'success');
+        function activatePolyglot({ navigate = true, announce = true } = {}) {
+            state.polyglotMode = true;
+            const tab = document.getElementById('polyglot-tab-btn');
+            tab.style.display = '';
+            if (navigate) setTimeout(() => { if (state.polyglotMode) tab.click(); }, 100);
+            if (announce) notify('◈ NESTED POLYGLOTS UNLOCKED', 'success');
+        }
+        function deactivatePolyglot() {
+            state.polyglotMode = false;
+            const tab = document.getElementById('polyglot-tab-btn');
+            if (tab.classList.contains('active')) document.querySelector('.tab[data-tab="encode"]').click();
+            tab.style.display = 'none';
+            notify('Nested polyglots mode deactivated', 'info');
         }
 
         function updateMatryoshkaDepth(value) {
@@ -11526,15 +10440,7 @@
                 // Encode from innermost to outermost
                 const result = await matryoshkaEncode(payload, carriers, channelName, bitsPerChannel, embedMode);
 
-                // Download result
-                result.canvas.toBlob(blob => {
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = `matryoshka_encoded.png`;
-                    a.click();
-                    URL.revokeObjectURL(url);
-                }, 'image/png');
+                await ST3GGWorkflow.outputCanvas('nested.encoded', result.canvas, 'nested_payloads.png', 'Nested image payloads', 'matryoshka');
 
                 notify(`🪆 Encoded! ${depth} layers, ${modeLabel}, ${outerCanvas.width}x${outerCanvas.height}`, 'success');
 
@@ -11555,7 +10461,7 @@
             }
 
             // Show the indicator
-            document.getElementById('godmode-indicator').classList.remove('hidden');
+            showModeBanner('godmode-indicator');
 
             notify('🧬 SPECTER ENABLED 👁', 'success');
         }
@@ -12541,16 +11447,8 @@
                     });
                 }
 
-                // Download
                 const ghostSuffix = ghost ? '_ghost' : '';
-                resultCanvas.toBlob(blob => {
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = `godmode_${embedMode}${ghostSuffix}_encoded.png`;
-                    a.click();
-                    URL.revokeObjectURL(url);
-                }, 'image/png');
+                await ST3GGWorkflow.outputCanvas('specter.encoded', resultCanvas, `specter_${embedMode}${ghostSuffix}.png`, 'SPECTER', 'godmode');
 
                 const modeInfo = embedMode === 'dct' ? 'DCT (compression-resistant)' : `LSB ${density}% density`;
                 const ghostInfo = ghost ? ' + 👻 Ghost Mode' : '';
@@ -12630,6 +11528,7 @@
                     state.godmodeDecodedFilename = 'decoded.txt';
                 }
 
+                ST3GGWorkflow.recordBytes('specter.decoded', state.godmodeDecodedData, state.godmodeDecodedFilename, 'SPECTER');
                 notify(`🧬 SPECTER decoded (${usedMode} mode)!`, 'success');
 
             } catch (err) {
@@ -15556,18 +14455,25 @@
 
             content.innerHTML = html;
             modal.style.display = 'block';
+            let backdropPressed = false;
+            modal.onpointerdown = event => { backdropPressed = event.button === 0 && event.target === modal; };
+            modal.onclick = event => {
+                if (backdropPressed && event.target === modal) hideChecklistModal();
+                backdropPressed = false;
+            };
+            modal.onpointercancel = () => { backdropPressed = false; };
 
             // Close on escape key
-            document.addEventListener('keydown', function escHandler(e) {
-                if (e.key === 'Escape') {
-                    hideChecklistModal();
-                    document.removeEventListener('keydown', escHandler);
-                }
-            });
+            document.addEventListener('keydown', handleChecklistEscape);
+        }
+
+        function handleChecklistEscape(event) {
+            if (event.key === 'Escape') hideChecklistModal();
         }
 
         function hideChecklistModal() {
             document.getElementById('checklist-modal').style.display = 'none';
+            document.removeEventListener('keydown', handleChecklistEscape);
         }
 
         // Format checklist for AI agent prompt
@@ -20231,7 +19137,7 @@
         }
 
         async function generateCarrierImage() {
-            const apiKey = document.getElementById('aiagent-api-key').value.trim();
+            const apiKey = ST3GGImageAgent.settings().apiKey;
             const prompt = document.getElementById('aiagent-image-prompt').value.trim() || 'natural landscape';
             const statusEl = document.getElementById('aiagent-generate-status');
             const btn = document.getElementById('aiagent-generate-btn');
@@ -20247,53 +19153,8 @@
                 statusEl.textContent = '\u23f3 Generating via AI...';
                 statusEl.style.color = '#8b5cf6';
                 try {
-                    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-                        method: 'POST',
-                        headers: {
-                            'Authorization': `Bearer ${apiKey}`,
-                            'Content-Type': 'application/json',
-                            'HTTP-Referer': window.location.origin,
-                            'X-Title': 'ST3GG Carrier Generator'
-                        },
-                        body: JSON.stringify({
-                            model: 'google/gemini-2.5-flash-image',
-                            messages: [{
-                                role: 'user',
-                                content: `Generate a high-quality detailed photograph: ${prompt}. Rich textures, varied colors, natural detail.`
-                            }]
-                        })
-                    });
-
-                    if (!response.ok) throw new Error(`API ${response.status}`);
-                    const data = await response.json();
-                    const message = data.choices?.[0]?.message;
-                    if (!message) throw new Error('No response');
-
-                    // Extract image — OpenRouter returns in various formats per model
-                    let imageDataUrl = null;
-
-                    // Format 1: message.images[] (OpenRouter SDK format)
-                    if (message.images?.length > 0) {
-                        const img = message.images[0];
-                        if (img.image_url?.url) imageDataUrl = img.image_url.url;
-                        else if (typeof img === 'string') imageDataUrl = img.startsWith('data:') ? img : `data:image/png;base64,${img}`;
-                        else if (img.url) imageDataUrl = img.url;
-                        else if (img.b64_json) imageDataUrl = `data:image/png;base64,${img.b64_json}`;
-                    }
-
-                    // Format 2: message.content[] parts (Gemini/OpenAI style)
-                    if (!imageDataUrl && Array.isArray(message.content)) {
-                        for (const part of message.content) {
-                            if (part.type === 'image_url' && part.image_url?.url) { imageDataUrl = part.image_url.url; break; }
-                            if (part.inlineData?.data) { imageDataUrl = `data:${part.inlineData.mimeType || 'image/png'};base64,${part.inlineData.data}`; break; }
-                            if (part.type === 'image' && part.image) { imageDataUrl = part.image.startsWith('data:') ? part.image : `data:image/png;base64,${part.image}`; break; }
-                        }
-                    }
-
-                    // Format 3: content is the image data string
-                    if (!imageDataUrl && typeof message.content === 'string' && message.content.startsWith('data:image')) {
-                        imageDataUrl = message.content;
-                    }
+                    const generatedImage = await ST3GGImageAgent.generate({ prompt });
+                    const imageDataUrl = generatedImage.url;
 
                     if (imageDataUrl) {
                         const img = new Image();
@@ -20313,11 +19174,14 @@
                         generated = true;
                     }
                 } catch (e) {
-                    console.log('Image gen API error:', e.message);
+                    statusEl.textContent = e.name === 'AbortError' ? 'Image generation cancelled.' : e.message;
+                    statusEl.style.color = 'var(--error)';
+                    btn.disabled = false;
+                    return;
                 }
             }
 
-            // Fallback: procedural generation (always works)
+            // Local carrier generation remains available when no provider is configured.
             if (!generated) {
                 statusEl.textContent = '\u26a1 Generating locally...';
                 statusEl.style.color = '#8b5cf6';
@@ -20376,6 +19240,8 @@
                 notify('Carrier image generated', 'success');
             }
 
+            if (state.aiAgentConcealCanvas) await ST3GGWorkflow.outputCanvas('agent.carrier',state.aiAgentConcealCanvas,'agent-carrier.png','Agent carrier','aiagent');
+            if(!generated)void window.ST3GGSession?.recordGeneration({source:'Local Agent carrier',prompt,canvas:state.aiAgentConcealCanvas,status:'complete',created:Date.now()});
             btn.disabled = false;
         }
 
@@ -20500,7 +19366,7 @@
                 previewContent = `<code style="font-size: 9px; color: #888;">${artifact.preview}</code>`;
             }
 
-            artifactsEl.innerHTML += `<div style="margin-bottom: 8px; padding: 8px; background: #1a1a2f; border-left: 3px solid #00d4ff;">
+            artifactsEl.insertAdjacentHTML('beforeend', `<div style="margin-bottom: 8px; padding: 8px; background: #1a1a2f; border-left: 3px solid #00d4ff;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                     <strong style="color: #00d4ff;">${artifact.format}</strong>
                     <span style="color: var(--text-dim); font-size: 10px;">${formatSize(artifact.size)}</span>
@@ -20508,7 +19374,8 @@
                 <div style="color: var(--text-dim); font-size: 10px; margin-top: 2px;">${artifact.method}</div>
                 ${previewContent}
                 <a href="${url}" download="${filename}" style="display: inline-block; margin-top: 4px; padding: 4px 8px; background: #00d4ff22; border: 1px solid #00d4ff; color: #00d4ff; font-size: 10px; text-decoration: none; border-radius: 3px;">⬇ Download ${filename}</a>
-            </div>`;
+            </div>`);
+            ST3GGWorkflow.attachArtifact(artifactsEl.lastElementChild, artifact);
 
             artifactsEl.scrollTop = artifactsEl.scrollHeight;
             aiAgentLog(`📦 Artifact extracted: ${artifact.format} (${formatSize(artifact.size)})`, 'success');
@@ -20539,7 +19406,9 @@
             }
 
             const data = await response.json();
-            return data.choices[0].message.content;
+            const content = data.choices[0].message.content;
+            window.ST3GGAgentModels?.recordUse(model);
+            return content;
         }
 
         function getImageAsBase64(canvas) {
@@ -20567,7 +19436,7 @@
         }
 
         async function startAIAgent() {
-            const apiKey = document.getElementById('aiagent-api-key').value.trim();
+            const apiKey = ST3GGImageAgent.settings().apiKey, credential = ST3GGImageAgent.credentialRevision();
             let model = document.getElementById('aiagent-model').value;
             if (model === 'custom') {
                 model = document.getElementById('aiagent-custom-model').value.trim();
@@ -20921,7 +19790,9 @@ USE YOUR INTELLIGENCE AS AN LLM:
                 setAIAgentStatus(`Thinking... (${iteration}/${maxIterations})`, '#a855f7');
 
                 try {
+                    if (ST3GGImageAgent.credentialRevision() !== credential) { state.aiAgentAborted = true; break; }
                     const response = await callOpenRouter(messages, apiKey, model);
+                    if (ST3GGImageAgent.credentialRevision() !== credential) { state.aiAgentAborted = true; break; }
 
                     // Parse JSON from response
                     const jsonMatch = response.match(/```json\s*([\s\S]*?)\s*```/);
@@ -21051,6 +19922,9 @@ USE YOUR INTELLIGENCE AS AN LLM:
             state.mediaType = 'audio';
 
             if (panel === 'encode') {
+                state.encodeMediaType = 'audio';
+                document.getElementById('encode-capacity').classList.add('hidden');
+                document.getElementById('audio-capacity').classList.remove('hidden');
                 // Update card styling
                 const card = document.getElementById('encode-carrier-card');
                 card.style.borderColor = '#00d4ff55';
@@ -21142,6 +20016,9 @@ USE YOUR INTELLIGENCE AS AN LLM:
             state.mediaType = 'image';
 
             if (panel === 'encode') {
+                state.encodeMediaType = 'image';
+                document.getElementById('encode-capacity').classList.remove('hidden');
+                document.getElementById('audio-capacity').classList.add('hidden');
                 // Reset card styling
                 const card = document.getElementById('encode-carrier-card');
                 card.style.borderColor = '';
@@ -21222,12 +20099,12 @@ USE YOUR INTELLIGENCE AS AN LLM:
         }
 
         // Load audio file for encode panel
-        async function loadAudioCarrier(file) {
+        async function loadAudioCarrier(file, prepared) {
             try {
                 notify('Loading audio...', 'info');
                 const audioCtx = getAudioContext();
                 const arrayBuffer = await file.arrayBuffer();
-                const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+                const audioBuffer = prepared || await audioCtx.decodeAudioData(arrayBuffer);
 
                 state.audioBuffer = audioBuffer;
 
@@ -21251,33 +20128,19 @@ USE YOUR INTELLIGENCE AS AN LLM:
 
                 notify('🎵 Audio loaded successfully!', 'success');
             } catch (e) {
-                notify('Error loading audio: ' + e.message, 'error');
+                throw e;
             }
         }
 
         // Load audio file for decode panel
-        async function loadAudioForDecode(file) {
+        function loadAudioForDecode(file, audioBuffer, wavBytes) {
             try {
-                notify('Loading audio...', 'info');
-                const arrayBuffer = await file.arrayBuffer();
-
-                // Try to parse WAV directly for accurate LSB decoding
                 let rawWavData = null;
-                const isWav = file.name.toLowerCase().endsWith('.wav') || file.type === 'audio/wav';
-
-                if (isWav) {
-                    try {
-                        rawWavData = decodeWAVFile(arrayBuffer.slice(0)); // Clone buffer
-                        state.decodeRawSamples = rawWavData.samples;
-                        console.log('WAV parsed directly:', rawWavData.sampleRate + 'Hz,', rawWavData.samples.length, 'samples');
-                    } catch (e) {
-                        console.warn('Direct WAV parse failed, falling back to Web Audio:', e);
-                    }
+                if (wavBytes) {
+                    try { rawWavData = decodeWAVFile(wavBytes); }
+                    catch (e) { console.warn('Direct WAV parse failed, falling back to Web Audio:', e); }
                 }
-
-                // Also load via Web Audio API for playback/visualization
-                const audioCtx = getAudioContext();
-                const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+                state.decodeRawSamples = rawWavData?.samples || null;
                 state.decodeAudioBuffer = audioBuffer;
 
                 // Display metadata
@@ -21322,7 +20185,7 @@ USE YOUR INTELLIGENCE AS AN LLM:
 
                 notify('🎵 Audio loaded for decode!', 'success');
             } catch (e) {
-                notify('Error loading audio: ' + e.message, 'error');
+                throw e;
             }
         }
 
@@ -21355,12 +20218,12 @@ USE YOUR INTELLIGENCE AS AN LLM:
         }
 
         // Load audio file for analyze panel
-        async function loadAudioForAnalyze(file) {
+        async function loadAudioForAnalyze(file, prepared) {
             try {
                 notify('Loading audio...', 'info');
                 const audioCtx = getAudioContext();
                 const arrayBuffer = await file.arrayBuffer();
-                const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+                const audioBuffer = prepared || await audioCtx.decodeAudioData(arrayBuffer);
 
                 state.analyzeAudioBuffer = audioBuffer;
 
@@ -21378,7 +20241,7 @@ USE YOUR INTELLIGENCE AS AN LLM:
 
                 notify('🎵 Audio loaded for analysis!', 'success');
             } catch (e) {
-                notify('Error loading audio: ' + e.message, 'error');
+                throw e;
             }
         }
 
@@ -21877,7 +20740,7 @@ USE YOUR INTELLIGENCE AS AN LLM:
 
         // Update audio capacity display
         function updateAudioCapacity() {
-            const capacityEl = document.getElementById('encode-capacity');
+            const capacityEl = document.getElementById('audio-capacity');
             if (!capacityEl) return;
 
             if (!state.audioBuffer) {
@@ -22212,11 +21075,15 @@ USE YOUR INTELLIGENCE AS AN LLM:
                         <p class="text-muted">Method: ${method.replace('AUDIO_', '')}</p>
                         <p class="text-muted">Duration: ${formatAudioTime(state.audioBuffer.duration)}</p>
                         <p class="text-muted">Sample Rate: ${state.audioBuffer.sampleRate}Hz</p>
-                        <button class="btn btn-primary mt-3" onclick="downloadAudioResult()">Download WAV</button>
+
                     </div>
                 `;
 
-                notify('🎵 Audio encoded! Click Download WAV to save.', 'success');
+                state.workflowResultKind = 'audio';
+                document.querySelector('#encode-result h2').textContent = 'Encoded audio';
+                document.getElementById('download-extension').textContent = '.wav';
+                await ST3GGWorkflow.recordEncoded();
+                notify('Audio encoded. Download or use it in another tool.', 'success');
 
             } catch (e) {
                 notify('Encode error: ' + e.message, 'error');
@@ -22501,6 +21368,10 @@ Binary data (${formatSize(data.length)})
                     }
                 }
 
+                state.extractedData = state.decodedData;
+                state.extractedFileName = state.decodedFilename || 'decoded.bin';
+                ST3GGWorkflow.recordBytes('decode.output',state.extractedData,state.extractedFileName,'Audio decode');
+
                 // Also show in quick result
                 const quickResult = document.getElementById('quick-decode-result');
                 const quickContent = document.getElementById('quick-decode-content');
@@ -22610,6 +21481,7 @@ Binary data (${formatSize(data.length)})
             drawAudioLSBHistogram(samples);
             drawAudioFrequencySpectrum(samples, sampleRate);
 
+            ST3GGWorkflow.recordBytes('analysis.report',output,'audio-analysis-report.txt','Audio analysis');
             notify('🎵 Audio analysis complete!', 'success');
         }
 
@@ -22828,10 +21700,13 @@ Binary data (${formatSize(data.length)})
             // Tabs
             document.querySelectorAll('.tab').forEach(tab => {
                 tab.addEventListener('click', () => {
+                    if (tab.dataset.tab === 'polyglot' && !state.polyglotMode) return;
+                    if (tab.dataset.tab === 'textlab' && !textLabUnlocked) return;
                     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
                     document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
                     tab.classList.add('active');
                     document.getElementById(tab.dataset.tab + '-panel').classList.add('active');
+                    document.body.classList.toggle('polyglot-open', tab.dataset.tab === 'polyglot');
                 });
             });
 
@@ -22839,73 +21714,13 @@ Binary data (${formatSize(data.length)})
             initTextLabEasterEgg();
 
             // Global paste handler for images
-            document.addEventListener('paste', e => {
-                const items = e.clipboardData?.items;
-                if (!items) return;
-
-                for (const item of items) {
-                    if (item.type.startsWith('image/')) {
-                        e.preventDefault();
-                        const file = item.getAsFile();
-                        if (!file) return;
-
-                        // Determine active panel and route accordingly
-                        const activePanel = document.querySelector('.panel.active');
-                        if (!activePanel) return;
-
-                        const panelId = activePanel.id;
-                        const img = new Image();
-                        img.onload = () => {
-                            const canvas = imageToCanvas(img);
-
-                            if (panelId === 'encode-panel') {
-                                state.carrierCanvas = canvas;
-                                document.getElementById('encode-carrier-preview').src = img.src;
-                                document.getElementById('encode-carrier-preview').classList.remove('hidden');
-                                document.getElementById('encode-carrier-info').textContent = `Pasted | ${img.width}x${img.height}`;
-                                updateCapacity();
-                                notify('Image pasted as carrier', 'success');
-                            } else if (panelId === 'decode-panel') {
-                                state.decodeCanvas = canvas;
-                                document.getElementById('decode-image-preview').src = img.src;
-                                document.getElementById('decode-image-preview').classList.remove('hidden');
-                                document.getElementById('decode-image-info').textContent = `Pasted | ${img.width}x${img.height}`;
-                                // Exhaustive header search
-                                const headerResult = findStegHeader(canvas);
-                                const detection = document.getElementById('decode-detection');
-                                if (headerResult) {
-                                    const { header, channelStr, detectedBits } = headerResult;
-                                    detection.innerHTML = `<div style="color: var(--primary); background: rgba(0,255,65,0.1); padding: 8px; border: 1px solid var(--primary); border-radius: 4px;">
-                                        ✓ STEG v${header.version} detected @ ${channelStr} ${detectedBits}-bit<br>
-                                        Payload: ${header.channels.map(c => ['R','G','B','A'][c]).join('')} ${header.bitsPerChannel}-bit<br>
-                                        Size: ${formatSize(header.originalLength)}
-                                    </div>`;
-                                } else {
-                                    detection.innerHTML = `<div style="color: var(--warning); background: rgba(255,255,0,0.1); padding: 8px; border: 1px solid var(--border); border-radius: 4px;">
-                                        ⚠ No STEG header found - use Smart Scan
-                                    </div>`;
-                                }
-                                notify('Image pasted for decoding', 'success');
-                            } else if (panelId === 'analyze-panel') {
-                                state.analyzeCanvas = canvas;
-                                document.getElementById('analyze-image-preview').src = img.src;
-                                document.getElementById('analyze-image-preview').classList.remove('hidden');
-                                document.getElementById('analyze-image-info').textContent = `Pasted | ${img.width}x${img.height}`;
-                                notify('Image pasted for analysis', 'success');
-                            } else if (panelId === 'matryoshka-panel') {
-                                // Use as outer carrier or decode input based on context
-                                state.matryoshkaOuterCarrier = canvas;
-                                document.getElementById('matryoshka-outer-preview').src = img.src;
-                                document.getElementById('matryoshka-outer-preview').classList.remove('hidden');
-                                document.getElementById('matryoshka-outer-info').textContent = `Pasted | ${img.width}x${img.height}`;
-                                updateMatryoshkaSizeInfo();
-                                notify('Image pasted as Nested Stegg carrier', 'success');
-                            }
-                        };
-                        img.src = URL.createObjectURL(file);
-                        break;
-                    }
-                }
+            document.addEventListener('paste', event => {
+                const panel = document.querySelector('.panel.active')?.id;
+                const input = {'encode-panel':'encode-carrier-input','decode-panel':'decode-image-input','analyze-panel':'analyze-image-input','matryoshka-panel':'matryoshka-outer-input','godmode-panel':'godmode-carrier-input','aiagent-panel':state.aiAgentMode==='encode'?'aiagent-conceal-input':'aiagent-reveal-input'}[panel];
+                if(!input)return;
+                const item=[...(event.clipboardData?.items||[])].find(item=>item.type.startsWith('image/'));
+                const file=item?.getAsFile();if(!file)return;
+                event.preventDefault();ST3GGInputPorts.loadInput(input,file).catch(error=>notify(error.message,'error'));
             });
 
             // Drop zones
@@ -22953,241 +21768,54 @@ Binary data (${formatSize(data.length)})
             });
 
             setupDropZone('encode-carrier-drop', 'encode-carrier-input', file => {
-                // Check if it's an audio file
-                const isAudio = file.type.startsWith('audio/') ||
-                    /\.(wav|mp3|ogg|flac|m4a|aac)$/i.test(file.name);
-
-                if (isAudio) {
-                    // Handle audio file
-                    switchToAudioMode('encode');
-                    loadAudioCarrier(file);
-                } else {
-                    // Handle image file
-                    switchToImageMode('encode');
-                    const img = new Image();
-                    const isGif = file.type === 'image/gif' || file.name.toLowerCase().endsWith('.gif');
-                    img.onload = () => {
-                        state.carrierCanvas = imageToCanvas(img);
-                        state.carrierOriginalType = file.type;
-                        document.getElementById('encode-carrier-preview').src = img.src;
-                        document.getElementById('encode-carrier-preview').classList.remove('hidden');
-                        document.getElementById('encode-carrier-info').textContent =
-                            `${file.name} | ${img.width}x${img.height}`;
-                        updateCapacity();
-                        updateTextOverlayPreview();
-
-                        // Warn about GIF limitations
-                        if (isGif) {
-                            notify('GIF loaded: Animation will be lost. Output will be PNG.', 'warning');
-                        }
-                    };
-                    img.src = URL.createObjectURL(file);
-                }
+                ST3GGInputPorts.loadInput('encode-carrier-input', file).catch(error => notify(error.message, 'error'));
             });
 
             setupDropZone('encode-file-drop', 'encode-file-input', file => {
-                const reader = new FileReader();
-                reader.onload = e => {
-                    state.payloadFile = new Uint8Array(e.target.result);
-                    state.payloadFileName = file.name;
-                    document.getElementById('encode-file-info').textContent =
-                        `${file.name} (${formatSize(file.size)})`;
-                    updateCapacity();
-                };
-                reader.readAsArrayBuffer(file);
+                ST3GGInputPorts.loadInput('encode-file-input', file).catch(error => notify(error.message, 'error'));
             });
 
+            // Uploads and cross-tab handoffs share image and raw-byte handling.
             setupDropZone('decode-image-drop', 'decode-image-input', file => {
-                // Detect if it's an audio file
-                const isAudio = file.type.startsWith('audio/') ||
-                    /\.(wav|mp3|ogg|flac|m4a|aac)$/i.test(file.name);
-
-                if (isAudio) {
-                    switchToAudioMode('decode');
-                    loadAudioForDecode(file);
-                } else {
-                    switchToImageMode('decode');
-
-                    // For F5: Store raw JPEG data if it's a JPEG file
-                    const isJpeg = file.type === 'image/jpeg' ||
-                        /\.(jpg|jpeg)$/i.test(file.name);
-                    // For PNG Chunk: Store raw PNG data if it's a PNG file
-                    const isPng = file.type === 'image/png' ||
-                        /\.png$/i.test(file.name);
-
-                    if (isJpeg) {
-                        const reader = new FileReader();
-                        reader.onload = () => {
-                            state.decodeJpegData = new Uint8Array(reader.result);
-                        };
-                        reader.readAsArrayBuffer(file);
-                        state.decodePngData = null;
-                    } else if (isPng) {
-                        const reader = new FileReader();
-                        reader.onload = () => {
-                            state.decodePngData = new Uint8Array(reader.result);
-                        };
-                        reader.readAsArrayBuffer(file);
-                        state.decodeJpegData = null;
-                    } else {
-                        state.decodeJpegData = null;
-                        state.decodePngData = null;
-                    }
-
-                    const img = new Image();
-                    img.onload = async () => {
-                        // For PNG files with raw bytes available, use direct PNG parsing
-                        // to bypass canvas premultiplied alpha (which corrupts alpha-channel steg).
-                        // putImageData does NOT premultiply, so this preserves exact pixel values.
-                        if (state.decodePngData) {
-                            const rawCanvas = await pngBytesToCanvas(state.decodePngData);
-                            if (rawCanvas) {
-                                state.decodeCanvas = rawCanvas;
-                            } else {
-                                state.decodeCanvas = imageToCanvas(img); // fallback
-                            }
-                        } else {
-                            state.decodeCanvas = imageToCanvas(img);
-                        }
-                        document.getElementById('decode-image-preview').src = img.src;
-                        document.getElementById('decode-image-preview').classList.remove('hidden');
-                        let formatInfo = '';
-                        if (isJpeg) formatInfo = ' (JPEG - F5 ready)';
-                        else if (isPng) formatInfo = ' (PNG - Chunk ready)';
-                        document.getElementById('decode-image-info').textContent =
-                            `${file.name} | ${img.width}x${img.height}${formatInfo}`;
-
-                        // Exhaustive header search
-                        const headerResult = findStegHeader(state.decodeCanvas);
-
-                        const detection = document.getElementById('decode-detection');
-                        if (headerResult) {
-                            const { header, channelStr, detectedBits } = headerResult;
-                            detection.innerHTML = `<div style="color: var(--primary); background: rgba(0,255,65,0.1); padding: 8px; border: 1px solid var(--primary); border-radius: 4px;">
-                                ✓ STEG v${header.version} detected @ ${channelStr} ${detectedBits}-bit<br>
-                                Payload: ${header.channels.map(c => ['R','G','B','A'][c]).join('')} ${header.bitsPerChannel}-bit<br>
-                                Size: ${formatSize(header.originalLength)}
-                            </div>`;
-                        } else {
-                            detection.innerHTML = `<div style="color: var(--warning); background: rgba(255,255,0,0.1); padding: 8px; border: 1px solid var(--border); border-radius: 4px;">
-                                ⚠ No STEG header found - use Smart Scan${isJpeg ? ' or try F5 with password' : ''}
-                            </div>`;
-                        }
-                    };
-                    img.src = URL.createObjectURL(file);
-                }
+                ST3GGInputPorts.loadInput('decode-image-input', file).catch(error => notify(error.message, 'error'));
             });
-
             setupDropZone('analyze-image-drop', 'analyze-image-input', file => {
-                // Detect if it's an audio file
-                const isAudio = file.type.startsWith('audio/') ||
-                    /\.(wav|mp3|ogg|flac|m4a|aac)$/i.test(file.name);
-
-                if (isAudio) {
-                    switchToAudioMode('analyze');
-                    loadAudioForAnalyze(file);
-                } else {
-                    switchToImageMode('analyze');
-                    state.analyzeFile = file;
-                    state.currentFile = file; // For universal metadata analyzer
-                    const img = new Image();
-                    img.onload = () => {
-                        state.analyzeCanvas = imageToCanvas(img);
-                        document.getElementById('analyze-image-preview').src = img.src;
-                        document.getElementById('analyze-image-preview').classList.remove('hidden');
-                        document.getElementById('analyze-image-info').textContent =
-                            `${file.name} | ${img.width}x${img.height}`;
-                    };
-                    img.src = URL.createObjectURL(file);
-                }
+                ST3GGInputPorts.loadInput('analyze-image-input', file).catch(error => notify(error.message, 'error'));
             });
 
             // Matryoshka decode drop zone - uses its own canvas
             setupDropZone('matryoshka-decode-drop', 'matryoshka-decode-input', file => {
-                const img = new Image();
-                img.onload = () => {
-                    state.matryoshkaDecodeCanvas = imageToCanvas(img);
-                    document.getElementById('matryoshka-decode-preview').src = img.src;
-                    document.getElementById('matryoshka-decode-preview').classList.remove('hidden');
-                    notify('Image loaded for Nested Stegg decode', 'success');
-                };
-                img.src = URL.createObjectURL(file);
+                ST3GGInputPorts.loadInput('matryoshka-decode-input', file).catch(error => notify(error.message, 'error'));
             });
 
             // Matryoshka outer carrier drop zone
             setupDropZone('matryoshka-outer-drop', 'matryoshka-outer-input', file => {
-                const img = new Image();
-                img.onload = () => {
-                    state.matryoshkaOuterCarrier = imageToCanvas(img);
-                    document.getElementById('matryoshka-outer-preview').src = img.src;
-                    document.getElementById('matryoshka-outer-preview').classList.remove('hidden');
-                    document.getElementById('matryoshka-outer-info').textContent =
-                        `${file.name} | ${img.width}x${img.height}`;
-                    notify('Outer carrier loaded', 'success');
-                    updateMatryoshkaSizeInfo();
-                };
-                img.src = URL.createObjectURL(file);
+                ST3GGInputPorts.loadInput('matryoshka-outer-input', file).catch(error => notify(error.message, 'error'));
             });
 
             // Matryoshka payload file drop zone
             setupDropZone('matryoshka-file-drop', 'matryoshka-file-input', file => {
-                const reader = new FileReader();
-                reader.onload = e => {
-                    state.matryoshkaPayloadFile = new Uint8Array(e.target.result);
-                    state.matryoshkaPayloadFileName = file.name;
-                    document.getElementById('matryoshka-file-info').textContent =
-                        `${file.name} (${formatSize(file.size)})`;
-                    updateMatryoshkaSizeInfo();
-                };
-                reader.readAsArrayBuffer(file);
+                ST3GGInputPorts.loadInput('matryoshka-file-input', file).catch(error => notify(error.message, 'error'));
             });
 
             // SPECTER carrier drop zone
             setupDropZone('godmode-carrier-drop', 'godmode-carrier-input', file => {
-                const img = new Image();
-                img.onload = () => {
-                    state.godmodeCarrierCanvas = imageToCanvas(img);
-                    document.getElementById('godmode-carrier-preview').src = img.src;
-                    document.getElementById('godmode-carrier-preview').classList.remove('hidden');
-                    document.getElementById('godmode-carrier-info').textContent =
-                        `${file.name} | ${img.width}x${img.height}`;
-                };
-                img.src = URL.createObjectURL(file);
+                ST3GGInputPorts.loadInput('godmode-carrier-input', file).catch(error => notify(error.message, 'error'));
             });
 
             // SPECTER payload file drop zone
             setupDropZone('godmode-file-drop', 'godmode-file-input', file => {
-                const reader = new FileReader();
-                reader.onload = e => {
-                    state.godmodePayloadFile = new Uint8Array(e.target.result);
-                    state.godmodePayloadFileName = file.name;
-                    document.getElementById('godmode-file-info').textContent =
-                        `${file.name} (${formatSize(file.size)})`;
-                };
-                reader.readAsArrayBuffer(file);
+                ST3GGInputPorts.loadInput('godmode-file-input', file).catch(error => notify(error.message, 'error'));
             });
 
             // SPECTER decode drop zone
             setupDropZone('godmode-decode-drop', 'godmode-decode-input', file => {
-                const img = new Image();
-                img.onload = () => {
-                    state.godmodeDecodeCanvas = imageToCanvas(img);
-                    document.getElementById('godmode-decode-preview').src = img.src;
-                    document.getElementById('godmode-decode-preview').classList.remove('hidden');
-                };
-                img.src = URL.createObjectURL(file);
+                ST3GGInputPorts.loadInput('godmode-decode-input', file).catch(error => notify(error.message, 'error'));
             });
 
             // Audio spectrogram art image drop zone (for encode panel)
             setupDropZone('audio-specart-drop', 'audio-specart-input', file => {
-                const img = new Image();
-                img.onload = () => {
-                    state.audioSpecartImage = img;
-                    document.getElementById('audio-specart-preview').src = img.src;
-                    document.getElementById('audio-specart-preview').classList.remove('hidden');
-                    notify('Image loaded for spectrogram art!', 'success');
-                };
-                img.src = URL.createObjectURL(file);
+                ST3GGInputPorts.loadInput('audio-specart-input', file).catch(error => notify(error.message, 'error'));
             });
 
             // Audio LSB bits change
@@ -23232,7 +21860,8 @@ Binary data (${formatSize(data.length)})
             document.getElementById('matryoshka-trigger').addEventListener('click', toggleMatryoshka);
 
             // Unlock-all easter egg trigger (triple-click bottom-right corner)
-            document.getElementById('unlock-all-trigger').addEventListener('click', handleUnlockAllClick);
+            document.getElementById('polyglot-trigger').addEventListener('click', handlePolyglotClick);
+            document.getElementById('specter-trigger').addEventListener('click', handleSpecterClick);
 
             // Bitplane slider for channel visualization
             document.getElementById('bitplane-slider')?.addEventListener('input', (e) => {
@@ -23242,69 +21871,14 @@ Binary data (${formatSize(data.length)})
                 renderChannelLayers();
             });
 
-            // File structure analysis input
-            document.getElementById('file-structure-input')?.addEventListener('change', (e) => {
-                if (e.target.files.length > 0) {
-                    analyzeFileStructure(e.target.files[0]);
-                }
-            });
-
             // AI Agent — REVEAL upload zone
             setupDropZone('aiagent-reveal-drop', 'aiagent-reveal-input', file => {
-                const reader = new FileReader();
-                reader.onload = (e) => {
-                    state.aiAgentFileBytes = new Uint8Array(e.target.result);
-                    const bytes = state.aiAgentFileBytes;
-                    let detectedType = file.name.split('.').pop()?.toUpperCase() || 'UNKNOWN';
-                    if (bytes[0]===0x89 && bytes[1]===0x50) detectedType = 'PNG';
-                    else if (bytes[0]===0xFF && bytes[1]===0xD8) detectedType = 'JPEG';
-                    else if (bytes[0]===0x47 && bytes[1]===0x49 && bytes[2]===0x46) detectedType = 'GIF';
-                    else if (bytes[0]===0x42 && bytes[1]===0x4D) detectedType = 'BMP';
-                    else if (bytes[0]===0x25 && bytes[1]===0x50 && bytes[2]===0x44) detectedType = 'PDF';
-                    else if (bytes[0]===0x50 && bytes[1]===0x4B) detectedType = 'ZIP';
-                    state.aiAgentFileType = detectedType;
-                    if (detectedType === 'JPEG') { state.aiAgentJpegData = bytes; }
-                };
-                reader.readAsArrayBuffer(file);
-
-                const img = new Image();
-                img.onload = async () => {
-                    if (state.aiAgentFileBytes && state.aiAgentFileBytes[0]===0x89 && state.aiAgentFileBytes[1]===0x50) {
-                        const rawCanvas = await pngBytesToCanvas(state.aiAgentFileBytes);
-                        state.aiAgentCanvas = rawCanvas || imageToCanvas(img);
-                    } else {
-                        state.aiAgentCanvas = imageToCanvas(img);
-                    }
-                    state.aiAgentRevealCanvas = state.aiAgentCanvas;
-                    state.aiAgentImage = img;
-                    document.getElementById('aiagent-reveal-preview').src = img.src;
-                    document.getElementById('aiagent-reveal-preview').classList.remove('hidden');
-                    const ext = state.aiAgentFileType || file.name.split('.').pop()?.toUpperCase() || 'UNKNOWN';
-                    document.getElementById('aiagent-reveal-info').textContent = `${img.naturalWidth} x ${img.naturalHeight} (${ext})`;
-                    const infoBtn = document.getElementById('checklist-info-btn');
-                    if (infoBtn) {
-                        infoBtn.style.display = 'block';
-                        const checklist = getChecklistForFileType(ext);
-                        document.getElementById('checklist-info-text').textContent = `View ${checklist.techniques.length} techniques for ${ext}`;
-                    }
-                    notify('File loaded for Reveal', 'success');
-                };
-                img.src = URL.createObjectURL(file);
+                ST3GGInputPorts.loadInput('aiagent-reveal-input', file).catch(error => notify(error.message, 'error'));
             });
 
             // AI Agent — CONCEAL upload zone
             setupDropZone('aiagent-conceal-drop', 'aiagent-conceal-input', file => {
-                const img = new Image();
-                img.onload = () => {
-                    state.aiAgentCanvas = imageToCanvas(img);
-                    state.aiAgentConcealCanvas = state.aiAgentCanvas;
-                    state.aiAgentImage = img;
-                    document.getElementById('aiagent-conceal-preview').src = img.src;
-                    document.getElementById('aiagent-conceal-preview').classList.remove('hidden');
-                    document.getElementById('aiagent-conceal-info').textContent = `${img.naturalWidth} x ${img.naturalHeight} (Carrier)`;
-                    notify('Carrier image loaded for Conceal', 'success');
-                };
-                img.src = URL.createObjectURL(file);
+                ST3GGInputPorts.loadInput('aiagent-conceal-input', file).catch(error => notify(error.message, 'error'));
             });
 
             // AI Agent iterations slider
@@ -23312,21 +21886,44 @@ Binary data (${formatSize(data.length)})
                 document.getElementById('aiagent-iterations-value').textContent = e.target.value;
             });
 
-            // Try to restore API key from sessionStorage (cleared when tab closes — safer than localStorage)
-            const savedApiKey = sessionStorage.getItem('openrouter_api_key');
-            if (savedApiKey) {
-                document.getElementById('aiagent-api-key').value = savedApiKey;
-            }
-
-            // Save API key to sessionStorage on change (NOT localStorage — prevents persistence across sessions)
-            document.getElementById('aiagent-api-key')?.addEventListener('change', (e) => {
-                if (e.target.value) {
-                    sessionStorage.setItem('openrouter_api_key', e.target.value);
-                } else {
-                    sessionStorage.removeItem('openrouter_api_key');
-                }
-            });
+            // Shared Agent key restoration and saving live in st3gg-image-agent.js.
         });
+    </script>
+    <script src="st3gg-transfers.js?v=20261219-local-sync"></script>
+    <script src="st3gg-inspection.js?v=20261219-processing-limits"></script>
+    <script src="st3gg-analysis.js?v=20261219-processing-limits"></script>
+    <script src="st3gg-knowledge.js?v=20261106-navigation1"></script>
+    <script src="st3gg-workflow.js?v=20261219-decode-input"></script>
+    <script src="st3gg-workflow-ports.js?v=20261219-workspace-replacement"></script>
+    <script src="st3gg-workbench.js?v=20261218-carrier-archive"></script>
+    <script src="st3gg-model-pricing.js?v=20261219-models1"></script>
+    <script src="st3gg-workflow-ui.js?v=20261219-models1"></script>
+    <script src="polyglot-core.js?v=20261219-local-sync"></script>
+    <script src="polyglot-demos.js"></script>
+    <script src="st3gg-image-agent.js?v=20261219-local-sync"></script>
+    <script src="st3gg-agent-models.js?v=20261219-local-sync"></script>
+    <script src="st3gg-openrouter-auth.js?v=20261219-key-session"></script>
+    <script src="polyglot-size.js?v=20261025-zipcomments5"></script>
+    <script src="polyglot-payloads.js"></script>
+    <script src="polyglot-presets.js?v=20261104-annotations1"></script>
+    <script src="polyglot-sequences.js?v=20261104-annotations1"></script>
+    <script src="polyglot-canvas.js?v=20261104-annotations1"></script>
+    <script src="polyglot-instructions.js?v=20261105-feedback1"></script>
+    <script src="polyglot-help.js"></script>
+    <script src="st3gg-local-store.js?v=20261219-local-sync"></script>
+    <script src="polyglot-image-library.js?v=20261219-local-sync"></script>
+    <script src="polyglot-workspace.js?v=20261219-local-sync"></script>
+    <script src="polyglot.js?v=20261219-payload-rebuild"></script>
+    <script src="st3gg-processing-limits.js?v=20261219-1"></script>
+    <script src="st3gg-navigation.js?v=20261106-tabs2"></script>
+    <script src="st3gg-session.js?v=20261219-local-sync"></script>
+    <script src="st3gg-local-data.js?v=20261219-local-sync"></script>
+    <script>
+        if (new URLSearchParams(location.search).get('preview') === 'polyglot') {
+            document.addEventListener('DOMContentLoaded', () => activatePolyglot({ announce: false }));
+        } else if (new URLSearchParams(location.search).get('preview') === 'agent') {
+            document.addEventListener('DOMContentLoaded', () => document.querySelector('.tab[data-tab="aiagent"]').click());
+        }
     </script>
 </body>
 </html>

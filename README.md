@@ -45,11 +45,295 @@
 
 ---
 
+## Reusing outputs between tools
+
+The shared **Your work** bar lists uploaded files and completed results for this
+visit. **Use existing…** beside an input filters that list to compatible files or
+text; image inputs can also use the existing saved carrier library. Result menus
+use the same input declarations. Replacing an occupied input requires explicit
+confirmation. Transfers preserve unrelated drafts and settings and never run a
+decoding or encoding or start an AI request. Analyze automatically inspects the
+original file structure and metadata when its input changes.
+
+Ports connect image/audio Encode, Decode and Analyze; Agent Reveal, Conceal and
+context; nested image carriers and payloads; SPECTER; Text Lab; and selected
+image+ZIP layer carriers, image payloads, archive files and workspace imports.
+Plain images are distinct from image+ZIP containers. Nested and SPECTER encoders
+now produce a preview with Download and Use in actions instead of automatically
+downloading. Agent artifacts, text outputs and analysis reports join the shared
+work list. The open workspace can be saved according to **Configuration → Local data**.
+Use **Save carrier**
+or **Save image + ZIP** in **Your work** to keep an exact copy in this browser,
+including files inside an attached ZIP. Open the saved file as a workspace or
+download it from **Saved carriers**. Using a saved file as a layer carrier
+copies the cover image and leaves the saved ZIP intact. **Delete** and
+**Clear saved carriers** remove saved copies. **Remove** affects the current work list without clearing destination inputs.
+
+Configuration is the single home for the connection and shared analysis, image
+and vision/planning models. A polyglot run may override the planning model.
+Text Lab starts hidden and unlocks by triple-clicking the green footer animation.
+All hidden mode destinations remain unavailable until their own unlock is used.
+The two nesting tools are labelled **Image + ZIP layers** and **Nested image
+payloads** to distinguish their different file structures.
+
+The implementation is split by responsibility:
+
+- `st3gg-transfers.js`: immutable `artifact({blob, text, name, source})` snapshots,
+  input `register({id, label, accepts, available, occupied, receive, reveal})`,
+  compatibility checks, replacement protection, result menus and session outputs.
+- `st3gg-workflow.js`: byte-preserving media loaders and result adapters.
+- `st3gg-workflow-ports.js`: declarative input roles shared by uploads, pastes and
+  transfers. `transfer(artifact, id)` returns `needsReplacement` if occupied;
+  callers must explicitly opt into replacement.
+- `st3gg-workbench.js`: the reusable filtered input picker and work list.
+- `st3gg-workflow-ui.js`: shared settings and result controls.
+- `st3gg-navigation.js`: compact one-row tool navigation with a chevron dropdown;
+  the active tool stays visible and locked modes remain hidden.
+
+To connect another tool, register its input roles, publish completed artifacts
+with `publish(key, artifact)`, and mount its result menu with `mount(host, producer)`.
+Use the same receive handler for native upload and transfer paths. Preserve
+original file bytes separately from display canvases. Snapshots are not live
+links; downstream edits never modify the source.
+
+Browser regression checks: serve the repository on port 8775, start a separate
+Chrome with `--remote-debugging-port=9337` and its own `--user-data-dir`, then run
+`node tests/workflow-browser.cjs` (Node 22+). The checks replace work only in that
+isolated browser. Set `WORKFLOW_SCREENSHOTS` to an output folder to save captures.
+
+## Automatic file inspection
+
+Loading or transferring an image or audio file into Analyze immediately inspects
+the original bytes. File structure and metadata share that file and cached scan;
+there is no separate file chooser or metadata scan button. The pixel-analysis
+action remains available for channel views, transforms and statistics.
+
+Category totals and top-level group names with record counts appear together.
+Open a group to see its records, or use Expand all. Export report includes all
+collected records even when collapsed. Appended byte ranges and metadata text
+can be downloaded or sent through the shared transfer controls. Signature
+matches are leads, not verified extracted files; malformed records produce notes.
+
+`st3gg-inspection.js` parses bytes into a structured result;
+`st3gg-analysis.js` manages scan reuse, file replacement and the results tree.
+The six visual analysis sections link to articles shared by in-place help and
+the searchable [analysis knowledgebase](knowledgebase.html).
+The same library is available directly through the application's **Knowledgebase**
+tab, including topic search and links to individual articles.
+The optional live histogram walkthrough is tracked in [TODO.md](TODO.md).
+
+Run `node tests/analysis-browser.cjs` using the same isolated browser setup above
+to check automatic loading, metadata counts, compressed text and profiles,
+container boundaries, replacement, keyboard help and the responsive tree.
+
+## Nested polyglots browser workspace
+
+Configuration's analysis model field fetches OpenRouter's current text-output model catalog
+when focused. Type a model name, provider or ID to filter it; keyboard selection
+and manual IDs are supported. Models used in successful Agent requests appear
+under **Frequently used**, beneath the collapsible **Recommended** submenu.
+The remaining catalog follows, loading more entries as you scroll. All groups
+filter while typing; usage counts and the selected model are saved in this browser.
+The refresh control retries catalog discovery without changing the current selection.
+
+Analysis, image and planning model choices show separate input and output rates
+in USD per million tokens, using the live catalog's pricing fields. Missing rates
+remain unavailable rather than being treated as zero. The shared formatter is
+`st3gg-model-pricing.js`; units follow the
+[OpenRouter model schema](https://openrouter.ai/docs/guides/overview/models).
+
+Ready-to-build examples generate each layer's README from its enclosed images,
+attachments and payload settings. These instructions address a receiving agent
+without referring to the application or asking it to reopen an ancestor image.
+The file editor's **Save to [image] ZIP** action updates that layer's archive;
+Build and download exports the updated image. Manual file overrides are preserved.
+
+`node tests/feedback-browser.cjs` checks pricing with a deterministic catalog
+fixture, keyboard selection, narrow-screen layout, per-layer guidance after build
+and reopen, and editor save destinations using the isolated browser setup above.
+
+The archive inspector labels file creation **New text file** and provides pointer
+and keyboard-focus tooltips for its file, comment and template actions. Preset
+selection retains the preset list's position, sidebar position and keyboard focus.
+`node tests/navigation-browser.cjs` covers these interactions, Knowledgebase tab
+navigation and the overflow dropdown at desktop and mobile widths. The chevron
+appears only when tabs do not fit; its list opens below the navigation without
+blocking the rest of the page. SPECTER and Nested Stegg activation banners are
+passive status messages that hide after five seconds while their modes stay enabled.
+
+### Connect OpenRouter
+
+Choose **Connect OpenRouter** in **Configuration**. Authorize ST3GG in the separate window; the app exchanges the returned
+code using OAuth PKCE (SHA-256) and uses the new key for analysis, planning and image
+generation. Your workspace stays open during sign-in. AI requests use your own
+OpenRouter credits. No client secret or backend is needed.
+
+Serve the app over HTTPS or localhost, including `openrouter-callback.html` and its
+script at the same path as `index.html`. Opening `index.html` directly uses
+OpenRouter's manual-code flow: authorize, then paste the displayed authorization
+code into ST3GG and choose **Complete connection**.
+
+Keys use the app's existing browser local/session storage. **Disconnect** clears
+both saved copies in this browser; to revoke the key itself, use
+[OpenRouter key settings](https://openrouter.ai/keys). Pasting a key remains
+available. See [OpenRouter's OAuth guide](https://openrouter.ai/docs/guides/overview/auth/oauth).
+
+Open `index.html` and triple-click the upper-left corner of the page to unlock
+Nested polyglots. The transparent hit area is 16 × 16 CSS pixels; each click must
+arrive within 800 ms of the previous one, matching the existing corner Easter egg.
+The bottom-right unlock-all corner also reveals it. Choose **Deactivate mode**
+to hide the tab again; the current run remains in the tab until reload. The old
+`#polyglot` fragment does not bypass the unlock. The interface uses a
+collapsible preset library, run configuration, a pan/zoom containment canvas and
+a selected-layer inspector. The 21 presets prepare useful container, structure and encoding configurations.
+The three editing-action presets are omitted. Twelve scene progressions remain as
+optional prompt ideas inside image settings; they do not replace layers, select
+carrier artwork or alter payloads. Ungenerated carriers use empty image slots.
+
+The workspace keeps the app's dark surfaces and monospace type, with a gold,
+champagne and amethyst palette over aubergine panels.
+The shared banner and horizontal navigation stay visible above the workspace.
+The unlocked tab uses the gold mode styling. Independently scrolling sidebars and contextual
+editors sit around the layer canvas; **New run** starts a fresh nested-image run.
+Drag the canvas background to pan freely; middle-drag or Space-drag also works.
+The mouse wheel zooms around the cursor, while Fit restores an overview. The
+canvas supports keyboard +, -, and 0 for zoom and fit. **Contents** expands each
+layer's image payloads and ZIP files directly beneath it, retaining the current
+zoom and providing text/image previews and edit/download actions. Scrolling over
+an expanded contents panel scrolls that panel; Ctrl-wheel still zooms the canvas.
+
+Local font, icon and example-image sources are recorded in
+[`assets/polyglot/SOURCES.md`](assets/polyglot/SOURCES.md).
+
+The flow is **Configure a layer → Create or choose its image → Continue to the next
+layer → Build & download**. Numbered layer navigation and contextual actions identify
+the next unfinished image. Sequence review and batch creation are optional; batch
+creation fills missing images while preserving completed ones. Image prompts,
+resolution, files and payloads remain editable in place. Local carriers and archive
+editing work without AI. AI sequences reuse Agent credentials, accept exact output
+dimensions, and can use the selected vision model to plan per-layer prompts. The
+optional OpenRouter reference picker previews the rendered image used by planning
+and generation. Parent carriers and ZIP attachments stay in the workspace.
+Generated carriers populate the layers directly.
+Image prompts support the same `{{Variables}}` as file templates, with insertion
+controls, editable per-layer values and a resolved preview. `{{layer.scene}}`,
+`{{layer.index}}`, `{{layer.count}}` and `{{sequence.brief}}` adapt the prompt to the
+selected layer. Missing variables are reported before image generation starts.
+New runs default to AI image creation, with file uploads and local generation
+available in the same controls. The header groups run setup, layer editing and
+output review; its next action follows the selected layer's current state. Preset
+rows show a name and image count, with one selected description before loading.
+Payload scans show ranked candidates and decoding actions, with further matches
+collapsed and scan summaries available as downloads instead of raw byte dumps.
+The **Needs image** control opens the selected layer's image setup, including
+editable usage examples. New nested images appear below their containing image.
+Model settings show whether a key is loaded and which image/planning models are
+selected; both have discovery pickers. **Manage prompt & file variables** keeps
+shared defaults and per-layer overrides together in one editor.
+**Usage examples** opens editable image-prompt examples directly from the sidebar.
+The variable editor includes a live replacement example and explains how to use
+values in image prompts and text-file templates. The browser remembers the
+OpenRouter key when you enter it or connect. Other tabs on the same site use
+the current saved connection. Disconnect clears it across tabs.
+
+Each layer exposes **Easy / Medium / Expert** views of its settings and supports
+independent text/file payload steps. Compatibility rules prevent overlapping
+encodings, permit disjoint low-bit colour channels, require PNG metadata after
+pixel encodings, and keep JPEG/F5 exclusive with the PNG techniques. PNG chunk
+insertion preserves existing IDAT bytes and implements deflate for zTXt. Builds
+automatically recover and byte-compare every newly encoded payload from the
+complete final image, then validate the image and nested ZIP contents. The `?`
+controls provide progressively detailed technique guides in place.
+
+**Templates…** provides template creation, editing and application to selected
+layers. Filename/content patterns support `{{Variables}}`, including derived
+`{{layer.index}}`, `{{layer.filename}}`, `{{layer.depth}}` and `{{project.name}}`.
+Project defaults can be overridden per layer. Rendered previews update during
+editing; **Update linked files** writes the generated files. Manual file edits
+become overrides. Existing files require explicit confirmation before replacement.
+
+Every payload step can link concise receiving-agent instructions to any layer,
+as an archive text file or as a separate encoded payload. Generated wording names
+the source image, nested path, encoding parameters and recovered text/file type;
+it does not assume access to this interface. Traversal templates in README.md or
+AGENTS.md identify actual child images and attachments. Their generated content
+updates at build time while explicit file overrides are retained.
+
+**Archive comment · ZIP** in the payload-technique menu edits the ZIP comment
+inside the selected image (also available under **Add technique** when image
+payloads are configured, and through the shortcut under **Archive files**). Each file,
+folder and nested-image entry has a direct **Add comment** / **Comment** action
+as well as **Add ZIP comment** in its entry menu. The inline editor saves as you
+type and lets you switch between the archive and its entries. The `?` beside the
+controls explains ZIP metadata versus image payloads and ordinary archive files.
+Imported comment bytes remain unchanged until edited; new text uses UTF-8. Builds
+verify comments as well as entry contents, and separate ZIP downloads retain them.
+Comment bytes are included in the size breakdown. A live counter shows bytes used
+and remaining against ZIP's 65,535-byte comment field. Archive comments have no encoding flag, so their
+non-ASCII display can differ between ZIP readers.
+
+For direct review, `index.html?preview=polyglot#polyglot` opens this workspace;
+the ordinary application entry retains its existing mode activation behavior.
+
+Run the focused ZIP-comment regression checks with `node test_polyglot_comments.cjs`.
+
+Imports discover readable nested PNG/JPEG + ZIP files. Archive-only edits retain
+unchanged carrier bytes and ordinary file contents; child changes rebuild outward.
+Opaque archive entries are preserved with partial validation. ZIP32 constraints,
+unsupported ZIP64/split archives and browser allocation failures are reported.
+**Configuration → Browser processing limits** controls ZIP input size and total
+expanded data across nested layers, plus expanded PNG metadata per block and per
+scan in Analyze. The defaults are 1 GiB per ZIP input, 2 GiB of expanded ZIP
+data, 64 MiB per metadata block and 256 MiB across an inspection. Changes apply
+to the next operation. If import hits a limit, the existing workspace stays open.
+Analyze retains available findings and marks the report as partial.
+The size breakdown attributes carrier,
+contained-file, nested-output and ZIP overhead contributions without double-counting.
+
+This handoff is for user-led interactive testing. Syntax checks and targeted
+Chrome captures of the eight approved desktop states passed; image generation
+used local fixtures. See [`design-qa.md`](design-qa.md) for scope and evidence.
+Broad regression/stress testing is deferred until feedback. The older
+`test_polyglot.cjs` UI selectors describe the previous interface
+and will need updating before its UI portion can validate this redesign. Existing
+ZIP/image engine checks and prior reader evidence do not establish compatibility
+for every new multi-payload combination.
+
+Drafts, template sources, prompts, encoding configuration, layer trees and assets
+are automatically saved to IndexedDB on this device. Returning to the same site
+and browser profile restores the last workspace without rerunning builds or AI
+requests. Configuration's **Local data** panel lists projects, shared assets,
+generation history and saved preferences, with item previews and deletion controls.
+The save-status button beside **Your work** opens this panel.
+
+Automatic saving, retained inputs/results/history and payload-password retention
+can be controlled separately. A temporary session pauses new content saving until
+reload. Turning retention off does not delete existing records; delete those in
+Local data. **Save as new project** keeps a named copy. **Export project** and
+**Import project** use local ZIP files containing editable state, referenced assets
+and associated generation history. Imports create separate projects. Project
+exports omit structured credentials and payload passwords; attached files and
+free-form text are retained as authored. API keys remain managed separately.
+
+The panel shows recorded content sizes, approximate browser allowance, and an
+optional personal budget. Warnings appear at 80% and 95%; failed saves preserve
+the previous saved project. Shared assets are counted once and retained until
+their final saved reference is deleted. **Protect saved data** requests browser
+protection against automatic eviction; clearing site data still removes saves.
+No cloud storage, storage dependencies or automatic network requests are added.
+HTTP localhost or HTTPS is required for reliable browser storage APIs. The panel
+reports unavailable storage rather than claiming the work is saved.
+
+Run `node tests/local-data-browser.cjs` for self-contained, isolated Chrome checks.
+Set `LOCAL_DATA_REGRESSION=1` to also run the existing workflow, analysis, feedback
+and navigation suites (ports 8775 and 9337 must be free). Set
+`LOCAL_DATA_SCREENSHOTS` to a directory to capture the panel at desktop/mobile sizes.
+
 ## ⊰ What Is ST3GG? ⊱
 
 [STE.GG](https://ste.gg)‍​‌​‌​​​​​‌​​‌‌​​​‌​​‌​​‌​‌​​‌‌‌​​‌​‌‌​​‌​​‌​​​​​​‌​​‌‌​​​‌​​‌‌‌‌​‌​‌​‌‌​​‌​​​‌​‌​‌​‌​​‌‌​​‌​​​​​​‌​‌‌​​‌​‌​​‌‌‌‌​‌​‌​‌​‌‍ is a feature-rich, open-source steganography toolkit that hides secret data inside images, audio, documents, network packets, and more — using **100+ encoding techniques** across every file format imaginable.
 
-It runs **100% in your browser** (static site, no server) or as a **Python CLI/TUI/WebUI**. No data ever leaves your machine. Every technique that encodes also decodes. Every attack surface is also a detection surface.
+It runs as a **static browser app** or as a **Python CLI/TUI/WebUI**. Local tools process files on your machine. Optional AI features send requests to OpenRouter. Every technique that encodes also decodes. Every attack surface is also a detection surface.
 
 > *⊰•-•✧ Some secrets are hidden in plain sight ✧•-•⊱*
 
@@ -296,7 +580,7 @@ pip install stegg[all]      # Everything
 open index.html
 ```
 
-Everything runs 100% client-side. No data ever leaves your machine.
+Local tools process files in the browser. Optional AI features send requests to OpenRouter.
 
 ### From Source
 

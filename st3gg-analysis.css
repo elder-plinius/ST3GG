@@ -1,0 +1,24 @@
+.inspection-panel{margin:20px 0;padding:20px;border:1px solid var(--border);border-radius:5px;background:var(--bg-card);color:var(--primary)}
+.inspection-fields{display:grid;grid-template-columns:minmax(100px,180px) minmax(0,1fr);gap:6px 14px;font-size:12px;line-height:1.6;color:#cbd5db}
+.inspection-fields dt{color:#9aaebd}.inspection-fields dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
+.inspection-overview{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 20px}.inspection-category-count{display:flex;gap:12px;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:4px;color:#cbd5db;font-size:12px;text-decoration:none}.inspection-category-count strong{color:var(--primary)}
+.inspection-tree{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 24px}.inspection-category{min-width:0}.inspection-category h3{font-size:12px;color:var(--secondary);margin:0 0 10px}
+.inspection-group{border-top:1px solid var(--border)}.inspection-group>summary{cursor:pointer;display:flex;gap:10px;justify-content:space-between;padding:10px 4px;color:#d0dce5;font-size:12px;list-style:inside}.inspection-group>summary::before{content:'▸';color:var(--primary)}.inspection-group[open]>summary::before{content:'▾'}.inspection-group>summary>span:first-child{flex:1;overflow-wrap:anywhere}.inspection-count{font-variant-numeric:tabular-nums;color:var(--primary)}
+.inspection-record{padding:10px 4px 16px;border-top:1px solid #30363d80}.inspection-record h4{font-size:12px;color:#d0dce5;margin-bottom:10px;overflow-wrap:anywhere}.inspection-record .inspection-fields{grid-template-columns:minmax(85px,130px) minmax(0,1fr)}
+.inspection-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;padding:10px;margin-top:10px;background:var(--bg-dark);color:#cbd5db;font:12px/1.6 monospace}.inspection-thumbnail{max-width:200px;max-height:180px;object-fit:contain;display:block;margin-top:10px}
+.inspection-note{color:#a7b8c4;font-size:12px;line-height:1.6;margin:12px 0}.inspection-issues{padding:12px;border:1px solid #7c6533;margin:12px 0;color:#e4ce92;font-size:12px;line-height:1.6}.inspection-issues summary{cursor:pointer}.inspection-issues p{margin-top:8px}
+.analysis-help-link{font-size:11px;color:var(--secondary);margin-left:auto;text-transform:none;letter-spacing:0}.analysis-card-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.inspection-group summary:focus-visible,.inspection-category-count:focus-visible,.analysis-help-link:focus-visible{outline:2px solid var(--secondary);outline-offset:3px}
+@media(max-width:750px){.inspection-tree{grid-template-columns:1fr}.inspection-panel{padding:14px}.inspection-fields,.inspection-record .inspection-fields{grid-template-columns:110px minmax(0,1fr)}}
+
+.inspection-panel>.result-actions{margin:16px 0;gap:8px;flex-wrap:wrap}.inspection-panel>.result-actions .btn{color:#cbd5db;font-size:11px;text-transform:none;letter-spacing:0;padding:8px 12px;min-height:36px}
+@media(max-width:750px){.inspection-panel>.result-actions .btn,.inspection-group>summary{min-height:44px}}
+.inspection-category-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.inspection-term-help{font-size:11px;color:var(--secondary);text-decoration:underline;flex-shrink:0;padding:0 4px}
+.inspection-term-help:focus-visible{outline:2px solid var(--secondary);outline-offset:3px}
+.inspection-term{position:relative;min-width:0}
+.inspection-term.inspection-term-label>span:first-child{border-bottom:1px dotted #7e96a8}
+.inspection-tooltip{display:block;visibility:hidden;position:fixed;z-index:30;width:280px;max-width:calc(100vw - 32px);padding:10px 12px;background:#101820;color:#dce6ee;border:1px solid #506575;border-radius:4px;box-shadow:0 5px 18px #0008;font:12px/1.6 monospace;white-space:normal;overflow-wrap:anywhere;text-transform:none;letter-spacing:0;pointer-events:none}
+.inspection-group>summary:hover .inspection-tooltip,.inspection-group>summary:focus-within .inspection-tooltip,.inspection-category-count:hover .inspection-tooltip,.inspection-category-count:focus .inspection-tooltip{visibility:visible}
+.inspection-category-count[tabindex]{cursor:help}
+@media(max-width:750px){.inspection-term-help{min-width:44px;min-height:24px;text-align:center}.inspection-group>summary{align-items:center}}

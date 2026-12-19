@@ -1,0 +1,21 @@
+#local-data-panel { margin-bottom: 16px; }
+#local-data-panel > summary { font-size: 18px; color: var(--text); cursor: pointer; }
+#local-data-panel p { margin: 12px 0; overflow-wrap: anywhere; }
+#local-data-panel details { border-top: 1px solid var(--border); padding: 10px 0; }
+#local-data-panel details details { margin-left: 16px; }
+#local-data-panel summary { cursor: pointer; overflow-wrap: anywhere; }
+#local-data-panel .local-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+#local-data-panel .local-controls { display: grid; gap: 12px; margin: 16px 0; }
+#local-data-panel .local-option { display: flex; gap: 10px; align-items: baseline; }
+#local-data-panel .local-controls > label { max-width: 640px; }
+#local-data-budget { display: block; max-width: 220px; margin-top: 8px; }
+#local-data-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; overflow: auto; font-size: 12px; }
+#local-data-panel img.local-file-preview { display: block; max-width: 100%; max-height: 280px; object-fit: contain; margin-top: 12px; }
+#local-data-panel .local-danger { color: var(--error, #ff6666); }
+#local-data-panel .btn-secondary { color: var(--text); }
+#local-data-message, #local-storage-warning { color: var(--warning, #e0b56c); }
+#local-storage-warning { flex-basis: 100%; }
+#local-save-status { max-width: 100%; white-space: normal; text-align: left; }
+#workflow-bar { flex-wrap: wrap; }
+#workflow-bar > div:first-child { flex: 1 1 320px; min-width: 0; }
+@media(max-width: 600px) { #local-data-panel details details { margin-left: 8px; } #local-data-panel .btn { min-height: 40px; } }
