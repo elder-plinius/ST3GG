@@ -5,6 +5,19 @@
     const $ = id => document.getElementById(id);
     const previewURLs = new Map();
     const loading = new Map();
+    let decodeRevision = 0;
+
+    function resetDecodeInput() {
+        decodeRevision++;
+        Object.assign(state, {
+            decodeCanvas: null, decodePngData: null, decodeJpegData: null,
+            decodeAudioBuffer: null, decodeRawSamples: null,
+            extractedData: null, extractedFileName: null, decodedData: null, decodedFilename: null
+        });
+        for (const id of ['decode-result', 'quick-decode-result', 'scan-results', 'matryoshka-results']) $(id).classList.add('hidden');
+        for (const id of ['decode-result-content', 'quick-decode-content', 'scan-results-content', 'matryoshka-results-content']) $(id).replaceChildren();
+        $('quick-decode-content').style.removeProperty('color');
+    }
     const isImage = value => value.blob.type.startsWith('image/');
     function fromBytes(data, name = 'output.bin', source = 'Result', type = '') {
         const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data);
@@ -50,11 +63,16 @@
         $(`transfer-origin-${panel}`)?.remove();
         if (file.type.startsWith('audio/') || /\.(wav|mp3|ogg|flac|m4a|aac)$/i.test(file.name)) {
             const request = Symbol(); loading.set(panel, request);
-            const prepared = await getAudioContext().decodeAudioData(await file.arrayBuffer());
+            const bytes = await file.arrayBuffer();
+            const wav = panel === 'decode' && (/\.wav$/i.test(file.name) || file.type === 'audio/wav') ? bytes.slice(0) : null;
+            const prepared = await getAudioContext().decodeAudioData(bytes);
             if (loading.get(panel) !== request) throw new Error('A newer file was selected. This audio was not applied.');
             switchToAudioMode(panel);
-            await (panel === 'decode' ? loadAudioForDecode(file, prepared) : panel === 'encode' ? loadAudioCarrier(file, prepared) : loadAudioForAnalyze(file, prepared));
-            if (panel === 'decode') { state.decodeCanvas = null; state.decodeJpegData = null; state.decodePngData = null; state.extractedData = null; $('decode-result').classList.add('hidden'); }
+            if (panel === 'decode') {
+                resetDecodeInput();
+                loadAudioForDecode(file, prepared, wav);
+            } else if (panel === 'encode') await loadAudioCarrier(file, prepared);
+            else await loadAudioForAnalyze(file, prepared);
             if (panel === 'analyze') {
                 state.analyzeCanvas = null; state.analyzeFile = file; state.currentFile = file;
                 $('channel-layers-section').classList.add('hidden');
@@ -81,14 +99,10 @@
                 state.audioBuffer = null; state.carrierCanvas = canvas; state.carrierOriginalType = file.type;
                 updateCapacity(); updateTextOverlayPreview();
             } else if (panel === 'decode') {
-                state.decodeAudioBuffer = null;
+                resetDecodeInput();
                 state.decodeCanvas = canvas;
                 state.decodePngData = png ? bytes : null;
                 state.decodeJpegData = jpeg ? bytes : null;
-                state.extractedData = null;
-                $('decode-result').classList.add('hidden');
-                $('scan-results').classList.add('hidden');
-                $('matryoshka-results').classList.add('hidden');
                 const header = findStegHeader(canvas);
                 $('decode-detection').textContent = header
                     ? `STEG v${header.header.version} detected · ${header.channelStr} · ${header.detectedBits}-bit`
@@ -178,5 +192,5 @@
         const value = recordBytes('agent.' + artifact.id, artifact.data, artifact.filename || `artifact_${artifact.id}.${ext}`, 'Agent artifact');
         const actions = document.createElement('div'); actions.className = 'result-actions'; host.append(actions); T.mount(actions, () => value);
     }
-    window.ST3GGWorkflow = Object.freeze({ loadMedia, encodedArtifact, fromBytes, fromFile, recordBytes, recordEncoded, outputCanvas, showResult, attachArtifact, reveal, textArtifact });
+    window.ST3GGWorkflow = Object.freeze({ loadMedia, decodeInputRevision: () => decodeRevision, encodedArtifact, fromBytes, fromFile, recordBytes, recordEncoded, outputCanvas, showResult, attachArtifact, reveal, textArtifact });
 })();

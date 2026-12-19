@@ -9066,10 +9066,12 @@
                 return;
             }
 
+            const revision = ST3GGWorkflow.decodeInputRevision();
             notify('Scanning all configurations...', 'info');
 
             try {
                 const results = await smartScan(state.decodeCanvas);
+                if (revision !== ST3GGWorkflow.decodeInputRevision()) return;
 
                 let html = '<table class="results-table"><thead><tr>';
                 html += '<th>Config</th><th>Channels</th><th>Bits</th><th>Status</th><th>Conf</th><th>Preview</th>';
@@ -9107,7 +9109,7 @@
                     notify('Scan complete - no obvious text found', 'info');
                 }
             } catch (e) {
-                notify(e.message, 'error');
+                if (revision === ST3GGWorkflow.decodeInputRevision()) notify(e.message, 'error');
             }
         }
 
@@ -9117,8 +9119,12 @@
                 return doAudioDecode();
             }
 
-            if (!state.decodeCanvas) {
-                notify('Please load an image or audio file first', 'error');
+            const { decodeCanvas, decodePngData, decodeJpegData } = state;
+            const revision = ST3GGWorkflow.decodeInputRevision();
+            const isCurrent = () => revision === ST3GGWorkflow.decodeInputRevision();
+            const report = (message, type) => { if (isCurrent()) notify(message, type); };
+            if (!decodeCanvas) {
+                report('Please load an image or audio file first', 'error');
                 return;
             }
 
@@ -9129,8 +9135,9 @@
 
                 if (method === 'AUTO') {
                     // Run smart scan to find best method
-                    notify('Scanning for hidden data...', 'info');
-                    const results = await smartScan(state.decodeCanvas);
+                    report('Scanning for hidden data...', 'info');
+                    const results = await smartScan(decodeCanvas);
+                    if (!isCurrent()) return;
 
                     // Find best result with actual data
                     const best = results.find(r =>
@@ -9144,71 +9151,72 @@
 
                     // Decode using the best method found
                     if (best.isDCT) {
-                        data = await dctDecode(state.decodeCanvas);
-                        notify('Auto-decode successful (DCT)!', 'success');
+                        data = await dctDecode(decodeCanvas);
+                        report('Auto-decode successful (DCT)!', 'success');
                     } else if (best.isChroma) {
-                        data = await chromaDecode(state.decodeCanvas, 'ycbcr', 'both');
-                        notify('Auto-decode successful (Chroma)!', 'success');
+                        data = await chromaDecode(decodeCanvas, 'ycbcr', 'both');
+                        report('Auto-decode successful (Chroma)!', 'success');
                     } else if (best.hasHeader && best.headerConfig) {
                         // Use full decode with header
-                        data = await decode(state.decodeCanvas);
-                        notify('Auto-decode successful (STEG header)!', 'success');
+                        data = await decode(decodeCanvas);
+                        report('Auto-decode successful (STEG header)!', 'success');
                     } else if (best.rawData) {
                         // Use the raw data from scan
                         data = best.rawData;
-                        notify(`Auto-decode successful (${best.name})!`, 'success');
+                        report(`Auto-decode successful (${best.name})!`, 'success');
                     } else {
                         // Fallback to standard decode
-                        data = await decode(state.decodeCanvas);
-                        notify('Auto-decode successful!', 'success');
+                        data = await decode(decodeCanvas);
+                        report('Auto-decode successful!', 'success');
                     }
                 } else if (method === 'LSB') {
                     const channels = document.getElementById('decode-channels').value;
                     const bits = parseInt(document.getElementById('decode-bits').value);
                     // Use full decode() to properly handle STEG header and decompression
                     try {
-                        data = await decode(state.decodeCanvas, channels, bits);
-                        notify('Decode complete (LSB with STEG header)', 'success');
+                        data = await decode(decodeCanvas, channels, bits);
+                        report('Decode complete (LSB with STEG header)', 'success');
                     } catch (e) {
+                        if (!isCurrent()) return;
                         // No STEG header found - fall back to raw extraction
-                        data = extractRawBits(state.decodeCanvas, CHANNEL_PRESETS[channels], bits, 65536);
-                        notify('Decode complete (LSB raw - no header found)', 'info');
+                        data = extractRawBits(decodeCanvas, CHANNEL_PRESETS[channels], bits, 65536);
+                        report('Decode complete (LSB raw - no header found)', 'info');
                     }
                 } else if (method === 'DCT') {
                     const blockSize = parseInt(document.getElementById('dct-decode-blocksize').value);
-                    data = await dctDecode(state.decodeCanvas, blockSize);
-                    notify('Decode complete (DCT)', 'success');
+                    data = await dctDecode(decodeCanvas, blockSize);
+                    report('Decode complete (DCT)', 'success');
                 } else if (method === 'SPREAD') {
                     const password = document.getElementById('spread-decode-password').value;
                     const spreadFactor = parseInt(document.getElementById('spread-decode-factor').value);
-                    data = await spreadDecode(state.decodeCanvas, password, spreadFactor);
-                    notify('Decode complete (Spread Spectrum)', 'success');
+                    data = await spreadDecode(decodeCanvas, password, spreadFactor);
+                    report('Decode complete (Spread Spectrum)', 'success');
                 } else if (method === 'PALETTE') {
                     const mode = document.getElementById('palette-decode-mode').value;
-                    data = await paletteDecode(state.decodeCanvas, mode);
-                    notify('Decode complete (Palette)', 'success');
+                    data = await paletteDecode(decodeCanvas, mode);
+                    report('Decode complete (Palette)', 'success');
                 } else if (method === 'CHROMA') {
                     const colorSpace = document.getElementById('chroma-decode-space').value;
                     const channel = document.getElementById('chroma-decode-channel').value;
-                    data = await chromaDecode(state.decodeCanvas, colorSpace, channel);
-                    notify('Decode complete (Chroma)', 'success');
+                    data = await chromaDecode(decodeCanvas, colorSpace, channel);
+                    report('Decode complete (Chroma)', 'success');
                 } else if (method === 'PVD') {
                     const direction = document.getElementById('pvd-decode-direction').value;
                     const rangeType = document.getElementById('pvd-decode-range').value;
-                    data = await pvdDecode(state.decodeCanvas, direction, rangeType);
-                    notify('Decode complete (PVD)', 'success');
+                    data = await pvdDecode(decodeCanvas, direction, rangeType);
+                    report('Decode complete (PVD)', 'success');
                 } else if (method === 'PNGCHUNK') {
                     const chunkType = document.getElementById('pngchunk-decode-type').value;
                     const keyword = document.getElementById('pngchunk-decode-keyword').value || 'Comment';
                     // PNG Chunk needs raw file data, not canvas
-                    if (!state.decodePngData) {
+                    if (!decodePngData) {
                         throw new Error('PNG Chunk decode requires original PNG file. Please load a PNG image.');
                     }
-                    data = await pngChunkDecode(state.decodePngData, chunkType, keyword);
+                    data = await pngChunkDecode(decodePngData, chunkType, keyword);
                     if (!data) {
                         throw new Error(`No data found in ${chunkType} chunk with keyword "${keyword}"`);
                     }
-                    notify('Decode complete (PNG Chunk)', 'success');
+                    report('Decode complete (PNG Chunk)', 'success');
                 } else if (method === 'F5') {
                     const password = document.getElementById('f5-decode-password').value;
 
@@ -9221,30 +9229,34 @@
                     }
 
                     // F5 needs original JPEG data, not canvas
-                    if (!state.decodeJpegData) {
+                    if (!decodeJpegData) {
                         throw new Error('F5 requires original JPEG file. Please load a JPEG image.');
                     }
 
                     const key = new TextEncoder().encode(password);
                     const stego = new f5stego(key);
-                    data = stego.extract(state.decodeJpegData);
+                    data = stego.extract(decodeJpegData);
 
                     if (!data || data.length === 0) {
                         throw new Error('No F5 data found (wrong password?)');
                     }
 
-                    notify('Decode complete (F5)', 'success');
+                    report('Decode complete (F5)', 'success');
                 }
 
-                displayExtractedData(data);
+                if (isCurrent()) displayExtractedData(data);
             } catch (e) {
-                notify(e.message + (method === 'AUTO' ? ' - Try Smart Scan for details' : ''), 'error');
+                report(e.message + (method === 'AUTO' ? ' - Try Smart Scan for details' : ''), 'error');
             }
         }
 
         async function doMatryoshkaDecode() {
             // Use matryoshkaDecodeCanvas if available, otherwise fall back to decodeCanvas
-            const canvas = state.matryoshkaDecodeCanvas || state.decodeCanvas;
+            const nestedCanvas = state.matryoshkaDecodeCanvas;
+            const canvas = nestedCanvas || state.decodeCanvas;
+            const revision = ST3GGWorkflow.decodeInputRevision();
+            const canShowDecode = () => revision === ST3GGWorkflow.decodeInputRevision();
+            const isCurrent = () => nestedCanvas ? state.matryoshkaDecodeCanvas === nestedCanvas : canShowDecode();
 
             if (!canvas) {
                 notify('Please load an image first (use the drop zone in Nested Stegg tab)', 'error');
@@ -9255,6 +9267,7 @@
 
             try {
                 const results = await matryoshkaDecode(canvas, state.matryoshkaDepth);
+                if (!isCurrent()) return;
 
                 function buildResultsHtml(resList, indent = 0) {
                     let html = '';
@@ -9330,11 +9343,10 @@
                 if (panelContent) panelContent.innerHTML = html;
                 if (panelResults) panelResults.classList.remove('hidden');
 
-                // Also update the decode panel version if it exists
-                const decodeContent = document.getElementById('matryoshka-results-content');
-                const decodeResults = document.getElementById('matryoshka-results');
-                if (decodeContent) decodeContent.innerHTML = html;
-                if (decodeResults) decodeResults.classList.remove('hidden');
+                if (canShowDecode()) {
+                    document.getElementById('matryoshka-results-content').innerHTML = html;
+                    document.getElementById('matryoshka-results').classList.remove('hidden');
+                }
 
                 // Get deepest data
                 function getDeepest(resList) {
@@ -9377,7 +9389,7 @@
                     }
 
                     // Also update the main decode panel
-                    displayExtractedData(deepest.rawData, deepest.filename);
+                    if (canShowDecode()) displayExtractedData(deepest.rawData, deepest.filename);
                 }
 
                 const totalLayers = results.reduce((acc, r) => {
@@ -9388,7 +9400,7 @@
 
                 notify(`🪆 Nested Stegg decode complete! Found ${totalLayers} layer(s).`, 'success');
             } catch (e) {
-                notify('Decode error: ' + e.message, 'error');
+                if (isCurrent()) notify('Decode error: ' + e.message, 'error');
             }
         }
 
@@ -20117,28 +20129,14 @@ USE YOUR INTELLIGENCE AS AN LLM:
         }
 
         // Load audio file for decode panel
-        async function loadAudioForDecode(file, prepared) {
+        function loadAudioForDecode(file, audioBuffer, wavBytes) {
             try {
-                notify('Loading audio...', 'info');
-                const arrayBuffer = await file.arrayBuffer();
-
-                // Try to parse WAV directly for accurate LSB decoding
                 let rawWavData = null;
-                const isWav = file.name.toLowerCase().endsWith('.wav') || file.type === 'audio/wav';
-
-                if (isWav) {
-                    try {
-                        rawWavData = decodeWAVFile(arrayBuffer.slice(0)); // Clone buffer
-                        state.decodeRawSamples = rawWavData.samples;
-                        console.log('WAV parsed directly:', rawWavData.sampleRate + 'Hz,', rawWavData.samples.length, 'samples');
-                    } catch (e) {
-                        console.warn('Direct WAV parse failed, falling back to Web Audio:', e);
-                    }
+                if (wavBytes) {
+                    try { rawWavData = decodeWAVFile(wavBytes); }
+                    catch (e) { console.warn('Direct WAV parse failed, falling back to Web Audio:', e); }
                 }
-
-                // Also load via Web Audio API for playback/visualization
-                const audioCtx = getAudioContext();
-                const audioBuffer = prepared || await audioCtx.decodeAudioData(arrayBuffer);
+                state.decodeRawSamples = rawWavData?.samples || null;
                 state.decodeAudioBuffer = audioBuffer;
 
                 // Display metadata
@@ -21891,7 +21889,7 @@ Binary data (${formatSize(data.length)})
     <script src="st3gg-inspection.js?v=20261219-processing-limits"></script>
     <script src="st3gg-analysis.js?v=20261219-processing-limits"></script>
     <script src="st3gg-knowledge.js?v=20261106-navigation1"></script>
-    <script src="st3gg-workflow.js?v=20261218-carrier-archive"></script>
+    <script src="st3gg-workflow.js?v=20261219-decode-input"></script>
     <script src="st3gg-workflow-ports.js?v=20261219-workspace-replacement"></script>
     <script src="st3gg-workbench.js?v=20261218-carrier-archive"></script>
     <script src="st3gg-model-pricing.js?v=20261105-feedback1"></script>
