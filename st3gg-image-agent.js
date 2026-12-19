@@ -5,70 +5,72 @@
     const keyInput = document.getElementById('aiagent-api-key');
     const legacyKey = 'openrouter_api_key';
     const sessionKey = 'st3gg_openrouter_session';
-    const revisionKey = 'st3gg_openrouter_revision';
+    const oldRevisionKey = 'st3gg_openrouter_revision';
+    const browserKey = 'st3gg_openrouter_browser';
     const changeEvent = 'st3gg-openrouter-key-change';
     const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(changeEvent) : null;
 
-    function readRevision() {
-        try { return localStorage.getItem(revisionKey) || ''; }
-        catch { return null; }
+    function readBrowser() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(browserKey));
+            if (typeof saved?.revision === 'string' && typeof saved.key === 'string') return { ...saved, remembered: true };
+            return { revision: localStorage.getItem(oldRevisionKey) || '', key: '', remembered: false };
+        } catch { return null; }
     }
     function remove(storage, key) {
         try { globalThis[storage].removeItem(key); } catch { /* Storage may be disabled. */ }
     }
     remove('localStorage', legacyKey);
     remove('sessionStorage', legacyKey);
-    let sharedRevision = readRevision(), revision = sharedRevision || '', savedKey = '';
+    let shared = readBrowser(), revision = shared?.revision || '', savedKey = shared?.key || '';
     try {
         const saved = JSON.parse(sessionStorage.getItem(sessionKey));
-        if (sharedRevision && saved?.revision === sharedRevision && typeof saved.key === 'string') savedKey = saved.key;
+        // Keep a verified session from an earlier version in its original tab.
+        if (shared?.revision && !shared.remembered && saved?.revision === revision && typeof saved.key === 'string') savedKey = saved.key;
         else sessionStorage.removeItem(sessionKey);
     } catch { /* Reconnect when the previous session cannot be verified. */ }
     keyInput.value = savedKey;
 
-    function changed(remote = false) {
+    function applyCredential(next, key, remote) {
+        revision = next;
+        keyInput.value = savedKey = key;
+        remove('sessionStorage', sessionKey);
         for (const controller of active) controller.abort();
         document.dispatchEvent(new CustomEvent(changeEvent, { detail: { remote } }));
     }
-    function invalidate(next) {
-        if (next === revision) return;
-        revision = next;
-        keyInput.value = savedKey = '';
-        remove('sessionStorage', sessionKey);
-        changed(true);
-    }
     function credentialRevision() {
-        const latest = readRevision();
-        if (latest !== null && latest !== sharedRevision) {
-            sharedRevision = latest;
-            invalidate(latest);
+        const latest = readBrowser();
+        if (latest && (latest.revision !== shared?.revision || latest.remembered !== shared?.remembered || latest.key !== shared?.key)) {
+            shared = latest;
+            applyCredential(latest.revision, latest.key, true);
         }
         return revision;
     }
     function setKey(key) {
         credentialRevision();
-        if (key && key === savedKey) { keyInput.value = key; return; }
+        if (key && key === shared?.key) { keyInput.value = key; return; }
         const next = Array.from(crypto.getRandomValues(new Uint32Array(4)), value => value.toString(16)).join('-');
-        try { localStorage.setItem(revisionKey, next); }
-        catch { remove('localStorage', revisionKey); }
-        sharedRevision = readRevision();
-        revision = next;
-        keyInput.value = savedKey = key;
+        // A single record is authoritative, including an empty key after Disconnect.
         try {
-            if (key && sharedRevision === next) sessionStorage.setItem(sessionKey, JSON.stringify({ key, revision }));
-            else sessionStorage.removeItem(sessionKey);
-        } catch { /* The key can still be used in this page. */ }
+            localStorage.setItem(browserKey, JSON.stringify({ revision: next, key }));
+            remove('localStorage', oldRevisionKey);
+        } catch {
+            remove('localStorage', browserKey);
+            remove('localStorage', oldRevisionKey);
+        }
+        shared = readBrowser();
+        if (shared?.remembered) applyCredential(shared.revision, shared.key, shared.revision !== next);
+        else applyCredential(next, key, false);
         channel?.postMessage(next);
-        changed();
     }
     window.addEventListener('storage', event => {
         if (event.key === legacyKey) remove('localStorage', legacyKey);
-        if (event.key === revisionKey || event.key === null) credentialRevision();
+        if (event.key === browserKey || event.key === oldRevisionKey || event.key === null) credentialRevision();
     });
     window.addEventListener('pageshow', credentialRevision);
     channel?.addEventListener('message', event => {
-        if (readRevision()) credentialRevision();
-        else if (typeof event.data === 'string') invalidate(event.data);
+        if (readBrowser()?.remembered) credentialRevision();
+        else if (typeof event.data === 'string' && event.data !== revision) applyCredential(event.data, '', true);
     });
     keyInput.addEventListener('change', () => {
         credentialRevision();

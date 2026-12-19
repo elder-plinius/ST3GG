@@ -8,6 +8,7 @@ const agent = script('st3gg-image-agent.js');
 const auth = script('st3gg-openrouter-auth.js');
 const disk = new Map(), tabs = new Set();
 const sessionKey = 'st3gg_openrouter_session';
+const browserKey = 'st3gg_openrouter_browser';
 const legacyKey = 'openrouter_api_key';
 
 function storage(map, changed = () => {}) {
@@ -55,22 +56,30 @@ function tab(copy = new Map()) {
     assert.equal(a.api.settings().apiKey, '');
     assert.equal(disk.has(legacyKey), false);
     assert.equal(a.copy.has(legacyKey), false);
+    disk.set('st3gg_openrouter_revision', 'previous-session');
+    const previous = tab(new Map([[sessionKey, JSON.stringify({ key:'sk-or-session', revision:'previous-session' })]]));
+    assert.equal(previous.api.settings().apiKey, 'sk-or-session');
+    assert.equal(disk.has(browserKey), false);
     a.api.configure({apiKey:'sk-or-first'});
-    const staleDisconnect = new Map(a.copy);
+    assert.equal(JSON.parse(disk.get(browserKey)).key, 'sk-or-first');
+    const staleDisconnect = new Map(previous.copy);
     const b = tab(new Map(a.copy));
     assert.equal(b.api.settings().apiKey,'sk-or-first');
-    assert.equal(tab().api.settings().apiKey,'');
+    assert.equal(tab().api.settings().apiKey,'sk-or-first');
     a.api.configure({apiKey:''});
     assert.equal(b.api.settings().apiKey,'');
     assert.equal(b.copy.has(sessionKey),false);
     assert.equal(tab(staleDisconnect).api.settings().apiKey,'');
+    assert.equal(JSON.parse(disk.get(browserKey)).key, '');
+    assert.equal(tab().api.settings().apiKey, '');
 
     a.api.configure({apiKey:'sk-or-second'});
     const staleRotation = new Map(a.copy);
     const c = tab(new Map(a.copy));
     a.api.configure({apiKey:'sk-or-third'});
-    assert.equal(c.api.settings().apiKey,'');
-    assert.equal(tab(staleRotation).api.settings().apiKey,'');
+    assert.equal(c.api.settings().apiKey,'sk-or-third');
+    assert.equal(tab(staleRotation).api.settings().apiKey,'sk-or-third');
+    assert.equal(disk.get(browserKey).includes('sk-or-second'), false);
     assert.equal(tab(new Map(a.copy)).api.settings().apiKey,'sk-or-third');
 
     const popup = { location:{replace:value=>{ popup.url=value; }}, close(){} };
@@ -94,5 +103,5 @@ function tab(copy = new Map()) {
     assert.equal(oauth.api.settings().apiKey,'');
     assert.equal(oauth.copy.has(sessionKey),false);
     assert([...disk.values()].every(value=>!value.includes('sk-or-')));
-    console.log('PASS: session-only keys, cross-tab disconnect and rotation, stale-tab reloads, and an OAuth reply arriving after disconnect.');
+    console.log('PASS: remembered keys survive new visits; Disconnect and rotation replace the shared record; stale reloads and a delayed OAuth reply cannot restore a cleared key.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

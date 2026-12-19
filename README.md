@@ -231,9 +231,9 @@ selected; both have discovery pickers. **Manage prompt & file variables** keeps
 shared defaults and per-layer overrides together in one editor.
 **Usage examples** opens editable image-prompt examples directly from the sidebar.
 The variable editor includes a live replacement example and explains how to use
-values in image prompts and text-file templates. The OpenRouter key stays in the
-tab session where it was entered or connected. Disconnect or a key change
-invalidates older sessions on the same site.
+values in image prompts and text-file templates. The browser remembers the
+OpenRouter key when you enter it or connect. Other tabs on the same site use
+the current saved connection. Disconnect clears it across tabs.
 
 Each layer exposes **Easy / Medium / Expert** views of its settings and supports
 independent text/file payload steps. Compatibility rules prevent overlapping
