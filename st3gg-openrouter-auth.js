@@ -20,19 +20,23 @@
     function finish(text) {
         if (pending) {
             clearInterval(pending.timer);
+            pending.controller?.abort();
             pending.popup?.close();
             pending = null;
         }
         message = text;
         update();
     }
-    function syncKey(key) {
-        ST3GGImageAgent.configure({ apiKey: key });
+    document.addEventListener('st3gg-openrouter-key-change', event => {
+        const revision = ST3GGImageAgent.credentialRevision();
+        const key = ST3GGImageAgent.settings().apiKey;
         for (const field of document.querySelectorAll('[data-focus="api-key"]')) field.value = key;
         for (const status of document.querySelectorAll('.nw-key-status')) status.textContent = key ? 'Key loaded' : 'No key loaded';
-        document.dispatchEvent(new CustomEvent('st3gg-openrouter-key-change'));
-    }
+        if (pending && pending.revision !== revision) finish('OpenRouter connection changed. Connect again.');
+        else { if (event.detail?.remote) message = ''; update(); }
+    });
     async function connect() {
+        const revision = ST3GGImageAgent.credentialRevision();
         if (pending) return;
         if (!globalThis.isSecureContext || !crypto.subtle) {
             message = 'Open this app over HTTPS or localhost to connect OpenRouter.'; update(); return;
@@ -41,7 +45,7 @@
         const popup = window.open('about:blank', '_blank', 'popup,width=620,height=760');
         if (!popup) { message = 'Allow the sign-in window in your browser, then try again.'; update(); return; }
         try {
-            const attempt = { popup, verifier: random(), state: random(), created: Date.now(), manual: location.protocol === 'file:', exchanging: false };
+            const attempt = { popup, revision, verifier: random(), state: random(), created: Date.now(), manual: location.protocol === 'file:', exchanging: false };
             pending = attempt;
             message = 'Complete authorization in the OpenRouter window.'; update();
             const challenge = encoded(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(attempt.verifier))));
@@ -63,8 +67,8 @@
         } catch { finish('Could not start sign-in. Try again.'); }
     }
     async function exchange(code) {
-        const attempt = pending;
-        if (!attempt || attempt.exchanging) return;
+        const revision = ST3GGImageAgent.credentialRevision(), attempt = pending;
+        if (!attempt || attempt.exchanging || revision !== attempt.revision) return;
         if (typeof code !== 'string' || !code.trim()) { message = 'Paste the authorization code from OpenRouter.'; update(); return; }
         if (Date.now() - attempt.created > 10 * 60 * 1000) { finish('Sign-in expired. Connect again.'); return; }
         attempt.exchanging = true;
@@ -77,10 +81,10 @@
                 signal: AbortSignal.any([attempt.controller.signal, AbortSignal.timeout(30000)])
             });
             const data = await response.json();
-            if (pending !== attempt) return;
+            if (ST3GGImageAgent.credentialRevision() !== attempt.revision || pending !== attempt) return;
             if (!response.ok || typeof data.key !== 'string' || !data.key.startsWith('sk-or-')) throw Error('exchange failed');
-            syncKey(data.key);
             finish('OpenRouter connected. Your account credits fund AI requests.');
+            ST3GGImageAgent.configure({ apiKey: data.key });
         } catch {
             if (pending === attempt) finish('Could not complete sign-in. Connect again; your previous key is unchanged.');
         }
@@ -103,9 +107,8 @@
         connectButton.textContent = 'Connect OpenRouter'; disconnect.textContent = 'Disconnect';
         connectButton.addEventListener('click', connect);
         disconnect.addEventListener('click', () => {
-            pending?.controller?.abort();
-            syncKey('');
-            finish('Disconnected from this browser. Revoke the key at openrouter.ai/keys if needed.');
+            finish('Disconnected in this browser.');
+            ST3GGImageAgent.configure({ apiKey: '' });
         });
         row.append(connectButton, disconnect);
         const status = document.createElement('p'); status.setAttribute('role', 'status');

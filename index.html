@@ -3024,7 +3024,7 @@
                             <button class="btn btn-secondary btn-sm" onclick="toggleApiKeyVisibility()" id="aiagent-key-toggle">👁</button>
                         </div>
                         <div class="text-muted" style="font-size: 10px; margin-top: 4px;">
-                            Or paste a key from <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer" style="color: var(--secondary);">openrouter.ai/keys</a>. Keys are saved in this browser until disconnected or cleared.
+                            Or paste a key from <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer" style="color: var(--secondary);">openrouter.ai/keys</a>. Keys stay in this tab’s session. Disconnect clears active connections across tabs.
                         </div>
                     </div>
 
@@ -19136,7 +19136,7 @@
         }
 
         async function generateCarrierImage() {
-            const apiKey = document.getElementById('aiagent-api-key').value.trim();
+            const apiKey = ST3GGImageAgent.settings().apiKey;
             const prompt = document.getElementById('aiagent-image-prompt').value.trim() || 'natural landscape';
             const statusEl = document.getElementById('aiagent-generate-status');
             const btn = document.getElementById('aiagent-generate-btn');
@@ -19152,7 +19152,7 @@
                 statusEl.textContent = '\u23f3 Generating via AI...';
                 statusEl.style.color = '#8b5cf6';
                 try {
-                    const generatedImage = await ST3GGImageAgent.generate({ prompt, apiKey });
+                    const generatedImage = await ST3GGImageAgent.generate({ prompt });
                     const imageDataUrl = generatedImage.url;
 
                     if (imageDataUrl) {
@@ -19434,7 +19434,7 @@
         }
 
         async function startAIAgent() {
-            const apiKey = document.getElementById('aiagent-api-key').value.trim();
+            const apiKey = ST3GGImageAgent.settings().apiKey, credential = ST3GGImageAgent.credentialRevision();
             let model = document.getElementById('aiagent-model').value;
             if (model === 'custom') {
                 model = document.getElementById('aiagent-custom-model').value.trim();
@@ -19788,7 +19788,9 @@ USE YOUR INTELLIGENCE AS AN LLM:
                 setAIAgentStatus(`Thinking... (${iteration}/${maxIterations})`, '#a855f7');
 
                 try {
+                    if (ST3GGImageAgent.credentialRevision() !== credential) { state.aiAgentAborted = true; break; }
                     const response = await callOpenRouter(messages, apiKey, model);
+                    if (ST3GGImageAgent.credentialRevision() !== credential) { state.aiAgentAborted = true; break; }
 
                     // Parse JSON from response
                     const jsonMatch = response.match(/```json\s*([\s\S]*?)\s*```/);
@@ -21896,9 +21898,9 @@ Binary data (${formatSize(data.length)})
     <script src="st3gg-workflow-ui.js?v=20261105-feedback1"></script>
     <script src="polyglot-core.js?v=20261219-payload-rebuild"></script>
     <script src="polyglot-demos.js"></script>
-    <script src="st3gg-image-agent.js?v=20261104-3"></script>
+    <script src="st3gg-image-agent.js?v=20261219-key-session"></script>
     <script src="st3gg-agent-models.js?v=20261105-feedback1"></script>
-    <script src="st3gg-openrouter-auth.js?v=20261023-feedback1"></script>
+    <script src="st3gg-openrouter-auth.js?v=20261219-key-session"></script>
     <script src="polyglot-size.js?v=20261025-zipcomments5"></script>
     <script src="polyglot-payloads.js"></script>
     <script src="polyglot-presets.js?v=20261104-annotations1"></script>
@@ -21907,7 +21909,7 @@ Binary data (${formatSize(data.length)})
     <script src="polyglot-instructions.js?v=20261105-feedback1"></script>
     <script src="polyglot-help.js"></script>
     <script src="polyglot-image-library.js?v=20261218-carrier-archive"></script>
-    <script src="polyglot-workspace.js?v=20261219-payload-rebuild"></script>
+    <script src="polyglot-workspace.js?v=20261219-key-session"></script>
     <script src="polyglot.js?v=20261219-payload-rebuild"></script>
     <script src="st3gg-processing-limits.js?v=20261219-1"></script>
     <script src="st3gg-navigation.js?v=20261106-tabs2"></script>

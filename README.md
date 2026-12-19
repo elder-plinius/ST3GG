@@ -231,9 +231,9 @@ selected; both have discovery pickers. **Manage prompt & file variables** keeps
 shared defaults and per-layer overrides together in one editor.
 **Usage examples** opens editable image-prompt examples directly from the sidebar.
 The variable editor includes a live replacement example and explains how to use
-values in image prompts and text-file templates. The shared Agent key restores
-from session or persistent browser storage for the same site address; clearing
-the key removes both copies. Keys saved under a different address are separate.
+values in image prompts and text-file templates. The OpenRouter key stays in the
+tab session where it was entered or connected. Disconnect or a key change
+invalidates older sessions on the same site.
 
 Each layer exposes **Easy / Medium / Expert** views of its settings and supports
 independent text/file payload steps. Compatibility rules prevent overlapping

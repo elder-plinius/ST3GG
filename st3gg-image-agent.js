@@ -3,37 +3,85 @@
     'use strict';
     const endpoint = 'https://openrouter.ai/api/v1', active = new Set();
     const keyInput = document.getElementById('aiagent-api-key');
-    const keyStorageName = 'openrouter_api_key';
-    const keyStorageTypes = ['sessionStorage', 'localStorage'];
-    function saveKey() {
-        const key = keyInput.value.trim();
-        for (const storageType of keyStorageTypes) {
-            try {
-                const storage = globalThis[storageType];
-                if (key) storage.setItem(keyStorageName, key);
-                else storage.removeItem(keyStorageName);
-            } catch { /* Try the other store; the current page can still use its key. */ }
+    const legacyKey = 'openrouter_api_key';
+    const sessionKey = 'st3gg_openrouter_session';
+    const revisionKey = 'st3gg_openrouter_revision';
+    const changeEvent = 'st3gg-openrouter-key-change';
+    const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(changeEvent) : null;
+
+    function readRevision() {
+        try { return localStorage.getItem(revisionKey) || ''; }
+        catch { return null; }
+    }
+    function remove(storage, key) {
+        try { globalThis[storage].removeItem(key); } catch { /* Storage may be disabled. */ }
+    }
+    remove('localStorage', legacyKey);
+    remove('sessionStorage', legacyKey);
+    let sharedRevision = readRevision(), revision = sharedRevision || '', savedKey = '';
+    try {
+        const saved = JSON.parse(sessionStorage.getItem(sessionKey));
+        if (sharedRevision && saved?.revision === sharedRevision && typeof saved.key === 'string') savedKey = saved.key;
+        else sessionStorage.removeItem(sessionKey);
+    } catch { /* Reconnect when the previous session cannot be verified. */ }
+    keyInput.value = savedKey;
+
+    function changed(remote = false) {
+        for (const controller of active) controller.abort();
+        document.dispatchEvent(new CustomEvent(changeEvent, { detail: { remote } }));
+    }
+    function invalidate(next) {
+        if (next === revision) return;
+        revision = next;
+        keyInput.value = savedKey = '';
+        remove('sessionStorage', sessionKey);
+        changed(true);
+    }
+    function credentialRevision() {
+        const latest = readRevision();
+        if (latest !== null && latest !== sharedRevision) {
+            sharedRevision = latest;
+            invalidate(latest);
         }
+        return revision;
     }
-    for (const storageType of keyStorageTypes) {
-        if (keyInput.value.trim()) break;
+    function setKey(key) {
+        credentialRevision();
+        if (key && key === savedKey) { keyInput.value = key; return; }
+        const next = Array.from(crypto.getRandomValues(new Uint32Array(4)), value => value.toString(16)).join('-');
+        try { localStorage.setItem(revisionKey, next); }
+        catch { remove('localStorage', revisionKey); }
+        sharedRevision = readRevision();
+        revision = next;
+        keyInput.value = savedKey = key;
         try {
-            const savedKey = globalThis[storageType].getItem(keyStorageName);
-            if (savedKey?.trim()) keyInput.value = savedKey.trim();
-        } catch { /* Storage may be disabled; try the other store. */ }
+            if (key && sharedRevision === next) sessionStorage.setItem(sessionKey, JSON.stringify({ key, revision }));
+            else sessionStorage.removeItem(sessionKey);
+        } catch { /* The key can still be used in this page. */ }
+        channel?.postMessage(next);
+        changed();
     }
-    if (keyInput.value.trim()) saveKey();
-    keyInput.addEventListener('input', saveKey);
-    keyInput.addEventListener('change', saveKey);
+    window.addEventListener('storage', event => {
+        if (event.key === legacyKey) remove('localStorage', legacyKey);
+        if (event.key === revisionKey || event.key === null) credentialRevision();
+    });
+    window.addEventListener('pageshow', credentialRevision);
+    channel?.addEventListener('message', event => {
+        if (readRevision()) credentialRevision();
+        else if (typeof event.data === 'string') invalidate(event.data);
+    });
+    keyInput.addEventListener('change', () => {
+        credentialRevision();
+        const key = keyInput.value.trim();
+        if (key !== savedKey) setKey(key);
+    });
     function settings() {
+        credentialRevision();
         return { apiKey: keyInput.value.trim(), model: document.getElementById('aiagent-image-model').value.trim() };
     }
     function configure({ apiKey, model }) {
-        if (apiKey !== undefined) {
-            keyInput.value = apiKey.trim();
-            saveKey();
-        }
         if (model !== undefined) document.getElementById('aiagent-image-model').value = model;
+        if (apiKey !== undefined) setKey(apiKey.trim());
     }
     async function models(signal, kind = 'image') {
         const key=settings().apiKey;
@@ -44,8 +92,9 @@
             ? model.architecture?.input_modalities?.includes('image') && model.architecture?.output_modalities?.includes('text')
             : model.architecture?.output_modalities?.includes('image')));
     }
-    async function generate({ prompt, model, apiKey, signal, resolution, aspectRatio, size, references = [] }) {
-        const configured = settings(); apiKey = apiKey ?? configured.apiKey; model = model || configured.model;
+    async function generate({ prompt, model, signal, resolution, aspectRatio, size, references = [] }) {
+        const configured = settings(), apiKey = configured.apiKey, revision = credentialRevision();
+        model = model || configured.model;
         if (!apiKey) throw new Error('Enter your OpenRouter API key in Agent settings before generating images.');
         if (!model) throw new Error('Select an image model in Agent settings.');
         if (!prompt?.trim()) throw new Error('Describe the carrier image to generate.');
@@ -69,6 +118,7 @@
                 throw new Error(message);
             }
             const data = await response.json(), image = data.data?.find(item => item.b64_json);
+            if (revision !== credentialRevision()) throw new Error('OpenRouter connection changed.');
             if (!image) throw new Error('The image model returned no image bytes. Check its output modality and model ID.');
             const type = image.media_type || 'image/png';
             if (!['image/png', 'image/jpeg', 'image/webp'].includes(type)) throw new Error(`The model returned ${type}; choose a raster image model for carriers.`);
@@ -77,7 +127,7 @@
         } finally { active.delete(controller); signal?.removeEventListener('abort', abort); }
     }
     async function plan({ brief, layers, reference, signal, model }) {
-        const apiKey = settings().apiKey;
+        const apiKey = settings().apiKey, revision = credentialRevision();
         if (!apiKey) throw new Error('Add your Agent API key in Model settings.');
         model = model || document.getElementById('planning-model')?.value.trim() || document.getElementById('aiagent-model').value;
         if (model === 'custom') model = document.getElementById('aiagent-custom-model').value.trim();
@@ -88,11 +138,12 @@
             headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'X-Title': 'ST3GG Sequence Planner' },
             body: JSON.stringify({ model, messages: [{ role: 'user', content }], response_format: { type: 'json_object' } }) });
         const result = await response.json();
+        if (revision !== credentialRevision()) throw new Error('OpenRouter connection changed.');
         if (!response.ok) throw new Error(result.error?.message || `Sequence planning failed (${response.status}).`);
         const raw = result.choices?.[0]?.message?.content;
         const parsed = JSON.parse(String(raw || '').replace(/^```(?:json)?\s*|\s*```$/g, ''));
         if (!Array.isArray(parsed.layers) || parsed.layers.length !== layers.length || layers.some(n => !parsed.layers.some(p => String(p.id) === String(n.id) && typeof p.prompt === 'string' && p.prompt.trim()))) throw new Error('The planner returned an incomplete sequence. Your existing plan is retained.');
         return parsed.layers;
     }
-    window.ST3GGImageAgent = { settings, configure, models, generate, plan, cancel: () => { for (const controller of active) controller.abort(); } };
+    window.ST3GGImageAgent = { settings, configure, credentialRevision, models, generate, plan, cancel: () => { for (const controller of active) controller.abort(); } };
 })();

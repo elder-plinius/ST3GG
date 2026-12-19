@@ -1191,7 +1191,7 @@
         for(const [name,top]of panelPositions){const panel=host.querySelector('.'+name);if(panel)panel.scrollTop=top;}
         window.scrollTo({...pagePosition,behavior:'instant'});
     }
-    document.addEventListener('st3gg-openrouter-key-change',()=>refreshNextAction());
+    document.addEventListener('st3gg-openrouter-key-change', () => { if (root) refreshNextAction(); });
     document.addEventListener(PolyImageLibrary.changeEvent, () => { void refreshSavedCarriers?.(); });
     window.PolyFlow={
         init(bridge){api=bridge;root=api.getRoot();knownRoot=root;selected=root.id;if(!root.image&&!root.entries.length)newRun(null,true);document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(help){help=null;render();}else if(view){view='';render();}}});document.addEventListener('click',e=>{for(const menu of document.querySelectorAll('.nw-file-menu[open],.nw-phase-menu[open]'))if(!menu.contains(e.target))menu.open=false;});window.addEventListener('resize',()=>render());document.querySelector('.tabs [data-tab="polyglot"]')?.addEventListener('click',()=>requestAnimationFrame(()=>{autoFit=true;render();}));},
