@@ -124,7 +124,7 @@
         const input = uploads.get(id); if (!input) throw new Error('Unknown input: ' + id);
         const value = await W.fromFile(file, 'Uploaded file');
         if (!input.accepts(value)) throw new Error('This file type is not supported for this input.');
-        await input.receive(value);
+        await T.transfer(value, input.id, { replace: true });
         T.publish('input:' + id, value);
     }
     document.addEventListener('DOMContentLoaded', () => {

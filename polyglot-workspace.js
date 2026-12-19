@@ -130,9 +130,13 @@
         for (const [n, parent] of plans) n.parent = parent;
         config.count = count; config.shape = shape; selected = list.some(n => n.id === selected) ? selected : root.id;autoFit=true; mutateRun(); return true;
     }
+    function hasUnsavedWork() {
+        return runTouched || !!api.draftsPending?.(root) || [...fileDraftsPending()].length > 0 ||
+            nodes().some(node => node.dirty && (node.image || node.entries.some(entry => !entry.child) || P.steps(node).length));
+    }
     async function newRun(preset = null, initial = false) {
         const title = preset ? `Load “${preset.title}”` : 'Start a new run';
-        if (!initial && (runTouched || [...fileDraftsPending()].length) && !confirm(`${title} and replace the current run, including pending edits?`)) return;
+        if (!initial && hasUnsavedWork() && !confirm(`${title} and replace the current run, including pending edits?`)) return;
         const gallery = [];
         if(preset?.files==='gallery')for(const name of ['landscape','tree']){const response=await fetch(`assets/polyglot/previews/${name}.png`);if(!response.ok)throw new Error('Could not load gallery images. Your current run is unchanged.');gallery.push({name:`gallery/${name}.png`,kind:'file',bytes:new Uint8Array(await response.arrayBuffer())});}
         previewPreset = preset?.id || '';
@@ -162,7 +166,7 @@
         {id:'branches',title:'Two images inside one photo',description:'The landscape ZIP contains two separate images: a valley and a tree, each with its own note.',images:['landscape','valley','tree'],shape:'branches',brief:'A mountain landscape containing a valley image and a tree image.'}
     ];
     async function loadReadyExample(example) {
-        if ((runTouched || [...fileDraftsPending()].length) && !confirm(`Load “${example.title}” and replace the current run, including pending edits?`)) return;
+        if (hasUnsavedWork() && !confirm(`Load “${example.title}” and replace the current run, including pending edits?`)) return;
         await api.busy(async signal => {
             // Prepare every carrier before replacing the user's current project.
             const layers = [];
@@ -1192,14 +1196,13 @@
     window.PolyFlow={
         init(bridge){api=bridge;root=api.getRoot();knownRoot=root;selected=root.id;if(!root.image&&!root.entries.length)newRun(null,true);document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(help){help=null;render();}else if(view){view='';render();}}});document.addEventListener('click',e=>{for(const menu of document.querySelectorAll('.nw-file-menu[open],.nw-phase-menu[open]'))if(!menu.contains(e.target))menu.open=false;});window.addEventListener('resize',()=>render());document.querySelector('.tabs [data-tab="polyglot"]')?.addEventListener('click',()=>requestAnimationFrame(()=>{autoFit=true;render();}));},
         render,error(message){error=message;render();},status(message){progress=message;if(busy||message)render();},setBusy(value){busy=value;if(value){error='';progress='';}render();},
-        projectLoaded(){if(!api)return;expandedContents.clear();contentDisclosure.clear();root=api.getRoot();knownRoot=root;selected=root.id;generated=nodes().every(n=>n.image);reviewed=true;view='plan';activeFile=null;activeStep=null;lastOutput=null;config.count=nodes().length;config.source='upload';config.reference='';runTouched=true;render();},
+        projectLoaded(){if(!api)return;expandedContents.clear();contentDisclosure.clear();root=api.getRoot();knownRoot=root;selected=root.id;generated=nodes().every(n=>n.image);reviewed=true;view='plan';activeFile=null;activeStep=null;lastOutput=null;config.count=nodes().length;config.source='upload';config.reference='';runTouched=false;render();},
         workflow: {
             instructions:()=>PolyInstructions.layer(current(),P.steps(current()),P.options),
             build:()=>build(false),
             hasCarrier:()=>!!current().image,
             hasPayload:()=>P.steps(current()).some(step=>!!step.payload||!!step.filePayload),
-            hasProject: () => runTouched || [...fileDraftsPending()].length > 0 ||
-                nodes().some(node => node.image || node.entries.some(entry => !entry.child) || P.steps(node).length),
+            hasProject: hasUnsavedWork,
             carrier: async value => {
                 const node = current();
                 const bytes = C.carrierImage(new Uint8Array(await value.blob.arrayBuffer()));

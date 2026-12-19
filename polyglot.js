@@ -252,9 +252,9 @@
             }
         });
     }
-    function projectHasContent() { return !!(root.image || root.entries.length); }
+    function hasUnsavedWorkspace() { return window.PolyFlow.workflow.hasProject(); }
     function loadDemo(id) {
-        if (projectHasContent() && !confirm('Replace the current workspace with this demo project? Download any work you want to keep first.')) return;
+        if (hasUnsavedWorkspace() && !confirm('Replace the current workspace with this demo project? Download any work you want to keep first.')) return;
         return busy(async signal => {
             const fixture = await PolyDemos.create(id, { core: C, adapter, canvasBytes, canvasOf, decodePayload }, signal, status);
             root = fixture.root; demo = { ...fixture, done: new Set(), report: [], compared: false };
@@ -569,7 +569,7 @@
         window.PolyFlow?.render();
     }
     async function importFile(file, { replace = false } = {}) {
-        if (projectHasContent() && !replace && !confirm('Replace the current workspace with this image? Download any work you want to keep first.')) return;
+        if (!replace && hasUnsavedWorkspace() && !confirm('Replace the current workspace with this image? Download any work you want to keep first.')) return;
         const imported = await busy(async signal => {
             const limits = window.ST3GGProcessingLimits?.get().zip || C.importLimits;
             const maxMiB = limits.fileBytes / (1024 ** 2);
@@ -609,7 +609,7 @@
         });
         $('poly-close-advanced').onclick = () => { $('poly-advanced').close(); window.PolyFlow.render(); };
         $('poly-new').onclick = () => {
-            if (projectHasContent() && !confirm('Replace this workspace, including all pending edits? Download your work first.')) return;
+            if (hasUnsavedWorkspace() && !confirm('Replace this workspace, including all pending edits? Download your work first.')) return;
             root = C.layer(); selected = { node: root }; demo = null; layerView = 'image'; window.PolyFlow.projectLoaded(); render(); status('New workspace. Upload or generate the outer carrier.');
         };
         $('poly-open').onclick = async () => {
@@ -621,7 +621,7 @@
         $('poly-show-demos').onclick = () => { const picker = $('poly-demo-picker'); picker.open = !picker.open; if (picker.open) picker.scrollIntoView({ block: 'nearest' }); };
         $('poly-cancel').onclick = () => { controller?.abort(); status('Cancellation requested; waiting for the current image operation to yield. Edits will be retained.'); };
         window.addEventListener('beforeunload', event => {
-            if (root.image || root.entries.length) { event.preventDefault(); event.returnValue = ''; }
+            if (hasUnsavedWorkspace()) { event.preventDefault(); event.returnValue = ''; }
         });
         render();
     });
