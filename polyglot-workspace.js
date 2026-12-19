@@ -86,7 +86,7 @@
         const entry = node.parent?.entries.find(e => e.child === node); if (entry) { C.collision(node.parent.entries, value, entry); entry.name = value; }
         node.name = value; delete node.nameDraft; dirty(node); updateLinkedPreviews();
     }
-    function extension(node) { const list = P.steps(node).filter(s => s.enabled !== false); return list.some(s => s.method === 'F5') ? 'jpg' : list.length ? 'png' : C.format(node.image) || 'png'; }
+    function extension(node) { const list = P.steps(node).filter(s => s.enabled !== false); return list.some(s => s.method === 'F5') ? 'jpg' : list.length ? 'png' : C.format(node.baseImage || node.image) || 'png'; }
     function alignName(node) {
         const ext = extension(node); if (!(ext === 'jpg' ? /\.jpe?g$/i : /\.png$/i).test(node.name)) rename(node, node.name.replace(/\.[^/.]+$/, '') + '.' + ext);
     }
@@ -541,7 +541,7 @@
                 const check = P.rules(P.steps(n)); if (!check.ok) throw new Error(`${n.name}: ${check.conflicts[0].reason}`);
                 alignName(n); C.check(signal);
             }
-            const wrapped = P.adapter(api.adapter), adapter = { validateImage: wrapped.validateImage, encode: (node,signal) => wrapped.encode({ ...node, image: node.baseImage || node.image },signal) };
+            const adapter = P.adapter(api.adapter);
             const bytes = await C.build(target,adapter,signal,message => { progress = message; render(); });
             C.check(signal);
             for (const n of nodes()) for (const s of P.steps(n)) if (s.enabled !== false && n.validation.includes('payloads decoded')) s.status = 'Verified';

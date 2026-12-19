@@ -255,7 +255,7 @@
     }
     let serial = 0;
     function layer(name = 'outer.png', image = null) {
-        return { id: ++serial, name, image, entries: [], commentBytes: new Uint8Array(), parent: null, original: null, dirty: true,
+        return { id: ++serial, name, image, baseImage: image, entries: [], commentBytes: new Uint8Array(), parent: null, original: null, dirty: true,
             imageDirty: false, settings: { method: 'none', payload: '', options: {} }, validation: 'Not built' };
     }
     function dirty(node) { for (let n = node; n; n = n.parent) { n.dirty = true; n.validation = 'Requires rebuild'; } }
@@ -283,7 +283,7 @@
             const zip = item.zip || await readZip(item.bytes, signal, budget);
             if (!zip.image.length) throw new Error(node.name + ": missing image prefix.");
             if (!item.zip) await validateImage(zip.image);
-            node.image = zip.image; node.original = item.bytes; node.entries = zip.entries; node.commentBytes = zip.commentBytes; node.dirty = false;
+            node.image = zip.image; node.baseImage = zip.image; node.original = item.bytes; node.entries = zip.entries; node.commentBytes = zip.commentBytes; node.dirty = false;
             node.validation = 'Imported image and ZIP directory readable; image payload unverified.';
             for (const entry of node.entries) {
                 if (entry.kind === 'folder' || !entry.bytes || !format(entry.bytes)) continue;
@@ -319,7 +319,9 @@
                 let image = node.image, payloadStatus = 'Image payload unverified (preserved bytes).';
                 if (!image) throw new Error('Upload or generate a carrier.');
                 if (node.imageDirty) {
-                    const encoded = await adapter.encode(node, signal);
+                    const carrier = node.baseImage || node.image;
+                    const input = carrier === node.image ? node : { ...node, image: carrier };
+                    const encoded = await adapter.encode(input, signal);
                     image = encoded.bytes; payloadStatus = encoded.status;
                 }
                 const extension = format(image);
@@ -350,6 +352,7 @@
         check(signal);
         // Commit only after the entire requested subtree succeeds.
         for (const { node, output, image, status, archiveEntries } of staged) {
+            node.baseImage ??= node.image;
             node.original = output; node.image = image; node.imageDirty = false; node.dirty = false; node.validation = status;
             for (let i = 0; i < node.entries.length; i++) {
                 node.entries[i].raw = archiveEntries[i].raw;

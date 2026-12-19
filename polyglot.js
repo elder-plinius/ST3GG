@@ -428,7 +428,7 @@
             bytes = await bytesOf(file); await canvasOf(bytes);
             try { bytes = (await C.readZip(bytes)).image; } catch { /* Plain image is valid. */ }
         }
-        node.image = bytes; node.imageDirty = node.settings.method !== 'none'; C.dirty(node); render();
+        node.baseImage = bytes; node.image = bytes; node.imageDirty = true; C.dirty(node); render();
     }
     function layerDetail(host, node, view = layerView, compact = false) {
         let updateInfo = () => {};
@@ -491,7 +491,7 @@
         if (view === 'image') button('Apply encoding on next build', () => {
             if (!node.image) throw new Error('Upload or generate a carrier first.');
             if (node.settings.method !== 'none' && !confirm('Re-encode this image on the next build? Existing image payloads may be lost. Archive entries will remain.')) return;
-            node.imageDirty = node.settings.method !== 'none'; C.dirty(node);
+            node.imageDirty = true; C.dirty(node);
             status('Encoding settings staged. Ensure the filename ends in ' + (node.settings.method === 'F5' ? '.jpg' : node.settings.method === 'none' ? 'the original image extension.' : '.png') + ' before building.'); render();
         }, controls);
         if (view === 'inspect') {
